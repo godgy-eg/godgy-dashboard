@@ -293,6 +293,7 @@ window.GODGY_SUPABASE = {
     <button class="nav" data-view="switches">🎛️ مفاتيح الخدمات</button>
     <button class="nav" data-view="prices">🏷️ الأسعار والباقات</button>
     <button class="nav" data-view="users">👥 المستخدمون</button>
+    <button class="nav" data-view="team">👥 الفريق والصلاحيات</button>
     <button class="nav" data-view="assistants">🛡️ المساعدون</button>
     <button class="nav" data-view="broadcast">📣 إشعار عام</button>
     <button class="nav" data-view="audit">📜 سجل العمليات</button>
@@ -479,6 +480,15 @@ const approvalAr = (a) => APPROVAL_AR[a] || 'قيد المراجعة';
 const approvalCls = (a) => (a === 'approved' ? 'ok' : a === 'rejected' ? 'no' : 'wait');
 
 const ROLE_AR = { trainee: 'متدرب', owner: 'صاحب جيم', admin: 'أدمن' };
+let MY_SECTIONS = [];
+const VIEW_SECTION = {
+  overview: null, earnings: 'earnings', gyms: 'gyms', gym: 'gyms', payments: 'receipts',
+  commission: 'commission', switches: 'switches', prices: 'prices', users: 'users',
+  assistants: 'assistants', broadcast: 'broadcast', audit: 'audit', auditlogs: 'audit',
+  support: 'tickets', tickets: 'tickets', team: 'assistants', members: 'users',
+  bookings: 'bookings', queues: 'bookings', wallets: 'commission', freesale: 'gyms',
+  reports: 'earnings', banned: 'gyms', settings: 'commission', ads: 'prices',
+};
 const roleAr = (r) => ROLE_AR[r] || r || '—';
 
 const stamp = (v) =>
@@ -562,7 +572,10 @@ async function boot() {
         return;
       }
     }
-    if (!prof || prof.role !== 'admin') {
+    const { data: perms } = await sb.rpc('my_permissions');
+    MY_SECTIONS = Array.isArray(perms) ? perms : [];
+    const isAdminRole = !!(prof && prof.role === 'admin');
+    if (!isAdminRole && MY_SECTIONS.length === 0) {
       await sb.auth.signOut();
       showLogin('الحساب ده مش أدمن.');
       return;
@@ -579,10 +592,91 @@ function showLogin(msg) {
   $('#loginErr').textContent = msg || '';
 }
 
+const SECTION_AR = {
+  switches: 'مفاتيح الخدمات', gyms: 'الجيمات والحجوزات', audit: 'سجل العمليات', assistants: 'المساعدون',
+  earnings: 'أرباح التطبيق', prices: 'الأسعار والباقات', users: 'المستخدمون', broadcast: 'إشعار عام',
+  tickets: 'تذاكر الدعم', receipts: 'الإيصالات', bookings: 'الحجوزات', commission: 'العمولات',
+};
+
+async function teamView() {
+  view.innerHTML = '';
+  const { data: rows, error } = await sb.rpc('team_list');
+  if (error) {
+    view.appendChild(card2('الفريق', 'مش مسموح: ' + error.message));
+    return;
+  }
+  const c = card2('الفريق والصلاحيات', 'الأدمن الرئيسي بس اللي بيضيف ويعدل ويشيل. الصلاحيات متطبقة في قاعدة البيانات، مش في الأزرار.');
+  const add = document.createElement('button');
+  add.className = 'primary';
+  add.textContent = 'ضيف واحد للفريق';
+  c.appendChild(add);
+  const msg = el('p', 'muted', '');
+  c.appendChild(msg);
+  view.appendChild(c);
+
+  add.onclick = async () => {
+    const email = prompt('ايميل الحساب (لازم يكون عامل حساب في اللوحة)');
+    if (!email) return;
+    const name = prompt('الاسم') || '';
+    const secs = prompt('الاقسام، مفصولة بفاصلة: ' + Object.keys(SECTION_AR).join(', '), 'tickets') || '';
+    const list = secs.split(',').map((x) => x.trim()).filter((x) => SECTION_AR[x]);
+    const { data, error: e } = await sb.rpc('team_add', { p_email: email.trim(), p_name: name, p_sections: list });
+    if (e) { msg.textContent = 'مش قادرين: ' + e.message; return; }
+    msg.textContent = 'اتضاف.';
+    go('team');
+  };
+
+  const list = document.createElement('div');
+  list.className = 'grid';
+  view.appendChild(list);
+
+  (rows || []).forEach((r) => {
+    const card = card2(r.name || r.email || '—', (r.email || '') + (r.is_main ? ' · الأدمن الرئيسي' : '') + ' · ' + (r.active ? 'مفعّل' : 'موقوف'));
+    const secs = (r.sections || []).map((x) => SECTION_AR[x] || x).join(' · ') || 'مفيش اقسام';
+    card.appendChild(el('p', 'muted', secs));
+    card.appendChild(el('p', 'muted', 'آخر دخول: ' + (r.last_sign_in ? new Date(r.last_sign_in).toLocaleString('ar-EG') : 'لسه')));
+    if (!r.is_main) {
+      const ed = document.createElement('button');
+      ed.textContent = 'تعديل الاقسام';
+      ed.onclick = async () => {
+        const cur = (r.sections || []).join(',');
+        const inp = prompt('الاقسام، مفصولة بفاصلة: ' + Object.keys(SECTION_AR).join(', '), cur);
+        if (inp === null) return;
+        const list2 = inp.split(',').map((x) => x.trim()).filter((x) => SECTION_AR[x]);
+        const { error: e } = await sb.rpc('team_save', { p_user_id: r.user_id, p_name: r.name, p_active: r.active, p_sections: list2 });
+        if (e) { msg.textContent = 'مش قادرين: ' + e.message; return; }
+        go('team');
+      };
+      const tg = document.createElement('button');
+      tg.textContent = r.active ? 'ايقاف' : 'تفعيل';
+      tg.onclick = async () => {
+        const { error: e } = await sb.rpc('team_save', { p_user_id: r.user_id, p_name: r.name, p_active: !r.active, p_sections: r.sections || [] });
+        if (e) { msg.textContent = 'مش قادرين: ' + e.message; return; }
+        go('team');
+      };
+      const rm = document.createElement('button');
+      rm.textContent = 'شيل';
+      rm.onclick = async () => {
+        if (!confirm('تشيل ' + (r.email || '') + ' من الفريق؟')) return;
+        const { error: e } = await sb.rpc('team_remove', { p_user_id: r.user_id });
+        if (e) { msg.textContent = 'مش قادرين: ' + e.message; return; }
+        go('team');
+      };
+      [ed, tg, rm].forEach((b, i) => { b.style.marginTop = '6px'; if (i) b.style.marginInlineStart = '6px'; card.appendChild(b); });
+    }
+    list.appendChild(card);
+  });
+}
+
 function showApp() {
   $('#login').classList.add('hidden');
   $('#app').classList.remove('hidden');
   if (DEMO) $('#demoBar').classList.remove('hidden');
+  document.querySelectorAll('.nav[data-view]').forEach((b) => {
+    const need = VIEW_SECTION[b.dataset.view];
+    const allowed = !need || MY_SECTIONS.indexOf(need) !== -1;
+    b.classList.toggle('hidden', !allowed);
+  });
   go('overview');
   initViewAs();
 }
@@ -688,6 +782,7 @@ async function go(name, opts) {
       switches: switchesView,
       prices: pricesView,
       tickets: supportView, // الصفحة القديمة اتشالت — الدعم كله في support_tickets
+      team: teamView,
       assistants: assistantsView,
       broadcast: broadcastView,
       audit: auditView,

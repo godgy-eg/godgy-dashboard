@@ -3525,6 +3525,34 @@ async function commissionView2() {
   c2.appendChild(numRow('النسبة العامة', settings ? Number(settings.percent) : 0, '%', saveGeneral));
   view.appendChild(c2);
 
+  const unrated = await (async () => {
+    try {
+      const { data, error } = await sb.rpc('unrated_service_kinds');
+      if (error) return [];
+      return data || [];
+    } catch (e) {
+      return [];
+    }
+  })();
+  const c3 = card2(
+    'أنواع خدمات لسه من غير نسبة',
+    unrated.length
+      ? 'الأنواع دي مستخدمة في خدمات فعلًا ومالهاش نسبة خاصة، يعني بتتحسب بالنسبة العامة. حدد لها نسبة من الكارت الأول عشان تتحسب صح.'
+      : 'كل الأنواع المستخدمة ليها نسبة خاصة. مفيش حاجة بتتحسب بالنسبة العامة دلوقتي.'
+  );
+  unrated.forEach((r) => {
+    const line = el('p', '', '');
+    line.appendChild(el('b', '', (r.kind_label || r.kind) + ': '));
+    line.appendChild(
+      document.createTextNode(
+        numAr(r.service_count) + ' خدمة (' + (r.service_names || '') + ') — بتتحسب بالنسبة العامة ' +
+          numAr(Number(r.fallback_percent)) + '%'
+      )
+    );
+    c3.appendChild(line);
+  });
+  view.appendChild(c3);
+
   view.appendChild(
     card2('رسوم الإعلانات والعروض', 'بقت من شاشة الأسعار والباقات: سعر لكل عدد أيام، والسيرفر بيفرضه على الإعلان والعرض.')
   );

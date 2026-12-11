@@ -3670,6 +3670,45 @@ async function commissionView2() {
   });
   view.appendChild(c3);
 
+  const saveResale = async (col, label, value) => {
+    if (!(value >= 0 && value <= 100)) {
+      say('النسبة لازم بين 0 و 100', true);
+      return;
+    }
+    const { error } = await sb
+      .from('commission_settings')
+      .update({ [col]: value, updated_at: new Date().toISOString() })
+      .eq('id', true);
+    if (error) {
+      say('مش اتحفظ: ' + error.message, true);
+      return;
+    }
+    const back = await safeQ('commission_settings');
+    const v = back[0] ? Number(back[0][col]) : null;
+    say(label + ': ' + numAr(v) + '% — اتأكدنا من الخادم');
+  };
+
+  const cResale = card2(
+    'نسب إعادة البيع',
+    'المشتري بيدفع سعر البيع + الزيادة. من الإجمالي: نصيب الجيم ونصيب التطبيق، والباقي للبائع — يعني البائع مش بيخسر. الكاش بيتقبض في الجيم، والنظام بيسجل كل نصيب.'
+  );
+  cResale.appendChild(
+    numRow('الزيادة على المشتري', settings ? Number(settings.resale_buyer_markup_percent) : 5, '%', (v) =>
+      saveResale('resale_buyer_markup_percent', 'الزيادة على المشتري', v)
+    )
+  );
+  cResale.appendChild(
+    numRow('نصيب الجيم من الإجمالي', settings ? Number(settings.resale_gym_share_percent) : 2, '%', (v) =>
+      saveResale('resale_gym_share_percent', 'نصيب الجيم', v)
+    )
+  );
+  cResale.appendChild(
+    numRow('نصيب التطبيق من الإجمالي', settings ? Number(settings.resale_app_share_percent) : 3, '%', (v) =>
+      saveResale('resale_app_share_percent', 'نصيب التطبيق', v)
+    )
+  );
+  view.appendChild(cResale);
+
   view.appendChild(
     card2('رسوم الإعلانات والعروض', 'بقت من شاشة الأسعار والباقات: سعر لكل عدد أيام، والسيرفر بيفرضه على الإعلان والعرض.')
   );

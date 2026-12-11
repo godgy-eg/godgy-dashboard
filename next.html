@@ -163,6 +163,10 @@ table select{padding:6px 8px;font-size:12px;border-radius:10px;background:var(--
 
 @media(min-width:900px){
   .tabs{border-bottom:1px solid var(--border);padding-bottom:12px}
+  /* على الشاشات الكبيرة بنستخدم المساحة بدل عمود ضيق في النص */
+  .app{max-width:760px}
+  .stats{grid-template-columns:repeat(4,1fr)}
+  .card{max-width:560px}
 }
 @media(max-width:760px){
   .view{padding:0}

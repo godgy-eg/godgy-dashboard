@@ -325,6 +325,7 @@ window.GODGY_SUPABASE = {
 // بتتكلم مع Supabase مباشرة بالـ anon key، والصلاحيات محكومة بسياسات RLS
 // (الأدمن بس بيقرا التقارير ويوافق على الطلبات).
 
+const RECOVERY_LINK = /type=recovery/.test(location.hash) || /type=recovery/.test(location.search);
 const LIB_OK = !!(window.supabase && window.GODGY_SUPABASE);
 let sb = LIB_OK
   ? window.supabase.createClient(
@@ -682,7 +683,7 @@ function showApp() {
 }
 
 function inRecovery() {
-  return /type=recovery/.test(location.hash) || /type=recovery/.test(location.search);
+  return RECOVERY_LINK || /type=recovery/.test(location.hash) || /type=recovery/.test(location.search);
 }
 
 $('#forgot').onclick = async () => {
@@ -714,14 +715,25 @@ $('#signin').onclick = async () => {
       $('#loginErr').textContent = 'اكتب كلمة سر جديدة 6 حروف على الأقل.';
       return;
     }
+    let sess = (await sb.auth.getSession()).data.session;
+    if (!sess) {
+      for (let i = 0; i < 10 && !sess; i++) {
+        await new Promise((r) => setTimeout(r, 400));
+        sess = (await sb.auth.getSession()).data.session;
+      }
+    }
+    if (!sess) {
+      $('#loginErr').textContent = 'اللينك مش مفتوح صح أو انتهت صلاحيته — اطلب نسيت كلمة السر؟ تاني من غير ما تقفل الصفحة.';
+      return;
+    }
     const { error } = await sb.auth.updateUser({ password: pw });
     if (error) {
-      $('#loginErr').textContent = 'مش قادرين نحفظ كلمة السر: ' + error.message;
+      $('#loginErr').textContent = 'مش قادرين نحفظ كلمة السر: ' + (error.message || 'خطأ غير معروف');
       return;
     }
     await sb.auth.signOut();
     history.replaceState(null, '', location.pathname);
-    $('#loginErr').textContent = 'كلمة السر اتغيرت. سجّل دخول بيها دلوقتي.';
+    $('#loginErr').textContent = 'كلمة السر اتغيرت. ادخل بيها دلوقتي.';
     $('#password').value = '';
     return;
   }

@@ -414,7 +414,9 @@ window.GODGY_SUPABASE = {
     <input id="email" type="email" autocomplete="username" />
     <label>كلمة السر</label>
     <input id="password" type="password" autocomplete="current-password" />
-    <button id="signin" class="primary">دخول أو اعمل حساب</button>
+    <button id="signin" class="primary">دخول</button>
+    <button id="firstAdmin" class="primary" style="margin-top:8px;background:#1F2328">إنشاء حساب الأدمن (أول مرة فقط)</button>
+    <p class="muted" style="font-size:13px">لو مفيش أدمن في النظام، الزرار ده بيعمل حساب الأدمن. بعد كده بيقفل وبيدخل بالأدمن بس.</p>
     <p id="loginErr" class="err"></p>
   </div>
 </div>
@@ -742,6 +744,40 @@ $('#signin').onclick = async () => {
       'عملنا حساب جديد وبعتنا رسالة تأكيد على ' + email + ' — افتحها واضغط التأكيد، وبعدين اضغط دخول تاني. بص في السبام كمان.';
   } catch (e) {
     $('#loginErr').textContent = 'مش قادرين نوصل للسيرفر — جرب تاني.';
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+$('#firstAdmin').onclick = async () => {
+  $('#loginErr').textContent = '';
+  const email = $('#email').value.trim();
+  const password = $('#password').value;
+  if (!email || password.length < 6) {
+    $('#loginErr').textContent = 'اكتب البريد وكلمة سر 6 حروف على الأقل.';
+    return;
+  }
+  const btn = $('#firstAdmin');
+  btn.disabled = true;
+  try {
+    const { error: upErr } = await sb.auth.signUp({ email, password });
+    if (upErr) {
+      $('#loginErr').textContent = 'مش قادرين نعمل الحساب: ' + upErr.message;
+      return;
+    }
+    const { data: claim, error: claimErr } = await sb.rpc('claim_first_admin');
+    if (claimErr) {
+      $('#loginErr').textContent = 'الحساب اتعمل بس الترقية لأدمن فشلت: ' + claimErr.message;
+      return;
+    }
+    if (!claim || claim.ok !== true) {
+      $('#loginErr').textContent = 'في أدمن بالفعل في النظام — سجّل دخول بحساب الأدمن.';
+      await sb.auth.signOut();
+      return;
+    }
+    await boot();
+  } catch (e) {
+    $('#loginErr').textContent = e.message || String(e);
   } finally {
     btn.disabled = false;
   }

@@ -91,11 +91,25 @@
 <div class="note" id="note"></div>
 
 <script>
+// مش بيتعمل commit (شوف .gitignore) — المفتاح بيتحط وقت النشر أو محليًا.
+window.GODGY_SUPABASE = {
+  url: 'https://cudhcxzxsvpuomeygwei.supabase.co',
+  anonKey: 'sb_publishable_0t19_fRsvMvn8BVN8gc74g_Q7PPAP9j'
+};
+
+</script>
+<script>
 (function () {
-  var SB = 'https://cudhcxzxsvpuomeygwei.supabase.co';
-  var KEY = 'sb_publishable_0t19_fRsvMvn8BVN8gc74g_Q7PPAP9j';
+  // الإعدادات من مكان واحد بس (config.js). لو ناقصة بنقولها بالعربي بدل شاشة مكسورة.
+  var cfg = window.GODGY_SUPABASE || {};
+  var SB = cfg.url || '';
+  var KEY = cfg.anonKey || '';
   var DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   var root = document.getElementById('root');
+  if (!SB || !KEY) {
+    root.innerHTML = '<p class="note">صفحة الجيم مش متظبطة: إعدادات الاتصال بالسيرفر ناقصة (config.js). كلّم الإدارة.</p>';
+    return;
+  }
 
   function api(path) {
     return fetch(SB + '/rest/v1/' + path, {

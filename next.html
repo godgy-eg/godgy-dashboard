@@ -685,8 +685,8 @@ async function go(name, opts) {
       prices: pricesView,
       tickets: ticketsView,
       assistants: () => soonView('المساعدون'),
-      broadcast: () => soonView('إشعار عام'),
-      audit: () => soonView('سجل العمليات'),
+      broadcast: broadcastView,
+      audit: auditView,
       gyms: () => gymsView(opts || {}),
       gym: () => gymView(opts || {}),
       members: () => membersView(opts || {}),
@@ -3563,6 +3563,130 @@ async function ticketsView() {
   };
 
   await draw();
+}
+
+
+/* ================== إشعار عام ================== */
+const AUDIENCE_AR = { all: 'الكل', gym_owners: 'أصحاب الجيمات', trainees: 'المتدربين' };
+
+async function broadcastView() {
+  view.innerHTML = '';
+  const saved = el('div', 'saved');
+  view.appendChild(saved);
+  const say = (text, bad) => {
+    saved.textContent = text;
+    saved.classList.toggle('bad', !!bad);
+  };
+
+  const [list, reads] = await Promise.all([
+    safeQ('broadcasts', (r) => r.order('created_at', { ascending: false }).limit(100)),
+    safeQ('broadcast_reads', (r) => r.limit(2000)),
+  ]);
+
+  const c1 = card2('إرسال إشعار داخل التطبيق', 'الرسالة بتتسجل صف في الخادم، والتطبيق بيقراها، وكل مستخدم بيسجل إنه استلمها.');
+
+  const aud = document.createElement('select');
+  Object.keys(AUDIENCE_AR).forEach((k) => {
+    const o = document.createElement('option');
+    o.value = k;
+    o.textContent = AUDIENCE_AR[k];
+    aud.appendChild(o);
+  });
+  c1.appendChild(aud);
+
+  const area = document.createElement('input');
+  area.placeholder = 'المنطقة (سيبه فاضي = كل المناطق)';
+  area.style.marginTop = '8px';
+  c1.appendChild(area);
+
+  const msg = document.createElement('textarea');
+  msg.className = 'reply';
+  msg.rows = 3;
+  msg.placeholder = 'اكتب الرسالة';
+  c1.appendChild(msg);
+
+  const send = el('button', 'chip-btn', 'إرسال');
+  send.style.marginTop = '10px';
+  send.onclick = async () => {
+    const text = (msg.value || '').trim();
+    if (!text) {
+      say('الرسالة فاضية', true);
+      return;
+    }
+    const row = { audience: aud.value, area: (area.value || '').trim() || null, message: text };
+    const { data, error } = await sb.from('broadcasts').insert(row).select();
+    if (error) {
+      say('مش اتبعت: ' + error.message, true);
+      return;
+    }
+    const id = data && data[0] ? data[0].id : null;
+    const back = id ? await safeQ('broadcasts', (r) => r.eq('id', id)) : [];
+    if (back[0] && back[0].message === text) {
+      say('الإشعار اتسجل — اتأكدنا من الخادم');
+      go('broadcast');
+    } else {
+      say('الإشعار مش ظاهر في الخادم', true);
+    }
+  };
+  c1.appendChild(send);
+  view.appendChild(c1);
+
+  const c2 = card2('المرسل');
+  if (!list.length) {
+    c2.appendChild(el('div', 'card-s', 'لسه مبعتش حاجة.'));
+  }
+  list.forEach((b) => {
+    const n = reads.filter((r) => r.broadcast_id === b.id).length;
+    const box = el('div', 'line');
+    const left = el('div');
+    left.appendChild(el('div', 'line-l', b.message));
+    left.appendChild(
+      el('div', 'card-s', (AUDIENCE_AR[b.audience] || b.audience) + ' • ' + (b.area || 'كل المناطق') + ' • وصلت ' + numAr(n))
+    );
+    box.appendChild(left);
+    box.appendChild(el('div', 'card-s', stamp(b.created_at)));
+    c2.appendChild(box);
+  });
+  view.appendChild(c2);
+}
+
+/* ================== سجل العمليات ================== */
+const ACTION_AR = { insert: 'إضافة', update: 'تعديل', delete: 'حذف' };
+const TABLE_AR = {
+  gyms: 'الجيمات',
+  payment_requests: 'طلبات الدفع',
+  service_switches: 'مفاتيح الخدمات',
+  app_switches: 'مفاتيح عامة',
+  ad_day_prices: 'أسعار الإعلانات',
+  offer_day_prices: 'أسعار العروض',
+  gym_packages: 'الباقات',
+  service_commissions: 'نسب العمولات',
+  tickets: 'التذاكر',
+  ticket_replies: 'ردود التذاكر',
+  broadcasts: 'الإشعارات',
+};
+
+async function auditView() {
+  view.innerHTML = '';
+  view.appendChild(el('p', 'muted', 'بيحمّل…'));
+  const rows = await safeQ('audit_log', (r) => r.order('created_at', { ascending: false }).limit(200));
+  view.innerHTML = '';
+  const c = card2('سجل كل عمليات اللوحة', 'كل إضافة أو تعديل أو حذف في الجداول اللي اللوحة بتكتب فيها بتتسجل هنا لوحدها.');
+  if (!rows.length) {
+    c.appendChild(el('div', 'card-s', 'مفيش عمليات لسه — أي إجراء من اللوحة بيتسجل هنا.'));
+  }
+  rows.forEach((r) => {
+    const box = el('div', 'line');
+    const left = el('div');
+    left.appendChild(
+      el('div', 'line-l', (ACTION_AR[r.action] || r.action) + ' في ' + (TABLE_AR[r.table_name] || r.table_name))
+    );
+    left.appendChild(el('div', 'card-s', 'الصف ' + String(r.row_id || '').slice(0, 8) + ' • ' + (r.actor ? String(r.actor).slice(0, 8) : 'نظام')));
+    box.appendChild(left);
+    box.appendChild(el('div', 'card-s', stamp(r.created_at)));
+    c.appendChild(box);
+  });
+  view.appendChild(c);
 }
 
 </script>

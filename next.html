@@ -684,7 +684,7 @@ async function go(name, opts) {
       switches: switchesView,
       prices: pricesView,
       tickets: ticketsView,
-      assistants: () => soonView('المساعدون'),
+      assistants: assistantsView,
       broadcast: broadcastView,
       audit: auditView,
       gyms: () => gymsView(opts || {}),
@@ -3687,6 +3687,191 @@ async function auditView() {
     c.appendChild(box);
   });
   view.appendChild(c);
+}
+
+
+/* ================== المساعدون والصلاحيات ================== */
+const SECTIONS = [
+  ['overview', 'نظرة عامة'],
+  ['earnings', 'أرباح التطبيق'],
+  ['gyms', 'الجيمات'],
+  ['receipts', 'الإيصالات'],
+  ['commission', 'العمولات'],
+  ['switches', 'مفاتيح الخدمات'],
+  ['prices', 'الأسعار والباقات'],
+  ['users', 'المستخدمون'],
+  ['tickets', 'الدعم والصيانة'],
+  ['assistants', 'المساعدون'],
+  ['broadcast', 'إشعار عام'],
+  ['audit', 'سجل العمليات'],
+];
+const TAB_SECTION = {
+  overview: 'overview', earnings: 'earnings', gyms: 'gyms', payments: 'receipts',
+  commission: 'commission', switches: 'switches', prices: 'prices', users: 'users',
+  tickets: 'tickets', assistants: 'assistants', broadcast: 'broadcast', audit: 'audit',
+  members: 'users', bookings: 'gyms', wallets: 'receipts', freesale: 'gyms',
+  queues: 'tickets', ads: 'prices', reports: 'earnings', ops: 'tickets', settings: 'receipts',
+};
+let VIEW_AS = null;
+
+function applyViewAs() {
+  document.querySelectorAll('.nav[data-view]').forEach((b) => {
+    const sec = TAB_SECTION[b.dataset.view];
+    const hidden = VIEW_AS && sec && !VIEW_AS.sections.includes(sec);
+    b.style.display = hidden ? 'none' : '';
+  });
+}
+
+async function assistantsView() {
+  view.innerHTML = '';
+  view.appendChild(el('p', 'muted', 'بيحمّل…'));
+
+  const [assistants, perms, profiles] = await Promise.all([
+    safeQ('admin_assistants'),
+    safeQ('admin_permissions'),
+    safeQ('profiles', (r) => r.order('created_at').limit(500)),
+  ]);
+
+  view.innerHTML = '';
+  const saved = el('div', 'saved');
+  view.appendChild(saved);
+  const say = (text, bad) => {
+    saved.textContent = text;
+    saved.classList.toggle('bad', !!bad);
+  };
+
+  const allowedFor = (uid) => perms.filter((p) => p.user_id === uid && p.allowed).map((p) => p.section);
+
+  const c1 = card2('مساعدو الأدمن', 'المساعد بيدخل الأقسام اللي علّمتها له بس، والصلاحية محفوظة في الخادم مش مخفية في الشاشة.');
+  if (!assistants.length) c1.appendChild(el('div', 'card-s', 'مفيش مساعدين لسه.'));
+  assistants.forEach((a) => {
+    const row = el('div', 'line');
+    const left = el('div');
+    left.appendChild(el('div', 'line-l', a.name || a.email || 'مساعد'));
+    left.appendChild(el('div', 'card-s', a.email || ''));
+    const chips = el('div', 'row');
+    chips.style.marginTop = '6px';
+    allowedFor(a.user_id).forEach((sec) => {
+      const label = (SECTIONS.find((s) => s[0] === sec) || [sec, sec])[1];
+      chips.appendChild(el('span', 'pill wait', label));
+    });
+    left.appendChild(chips);
+    row.appendChild(left);
+
+    const del = el('button', 'no', 'حذف');
+    del.onclick = async () => {
+      const { error } = await sb.from('admin_assistants').delete().eq('user_id', a.user_id);
+      if (error) {
+        say('مش اتحذف: ' + error.message, true);
+        return;
+      }
+      const back = await safeQ('admin_assistants');
+      if (!back.some((x) => x.user_id === a.user_id)) {
+        say('المساعد اتشال — اتأكدنا من الخادم');
+        assistantsView();
+      } else {
+        say('الحذف مش ظاهر في الخادم', true);
+      }
+    };
+    row.appendChild(del);
+    c1.appendChild(row);
+  });
+  view.appendChild(c1);
+
+  const c2 = card2('إضافة مساعد', 'اختار حساب موجود، وعلّم الأقسام اللي يفتحها.');
+  const pick = document.createElement('select');
+  profiles.forEach((p) => {
+    if (assistants.some((a) => a.user_id === p.id)) return;
+    const o = document.createElement('option');
+    o.value = p.id;
+    o.textContent = (p.full_name || 'بدون اسم') + (p.phone ? ' — ' + p.phone : '');
+    pick.appendChild(o);
+  });
+  c2.appendChild(pick);
+
+  const boxes = {};
+  const grid = el('div');
+  grid.style.marginTop = '10px';
+  SECTIONS.forEach((pair) => {
+    const line = el('div', 'tgl-row');
+    line.appendChild(el('div', 'tgl-l', pair[1]));
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.style.width = '20px';
+    cb.style.height = '20px';
+    boxes[pair[0]] = cb;
+    line.appendChild(cb);
+    grid.appendChild(line);
+  });
+  c2.appendChild(grid);
+
+  const add = el('button', 'chip-btn', 'إضافة');
+  add.style.marginTop = '10px';
+  add.onclick = async () => {
+    const uid = pick.value;
+    if (!uid) {
+      say('مفيش حساب تختاره', true);
+      return;
+    }
+    const chosen = SECTIONS.filter((s) => boxes[s[0]].checked).map((s) => s[0]);
+    if (!chosen.length) {
+      say('علّم قسم واحد على الأقل', true);
+      return;
+    }
+    const prof = profiles.find((p) => p.id === uid) || {};
+    const { error } = await sb.from('admin_assistants').insert({
+      user_id: uid,
+      name: prof.full_name || '',
+      email: prof.phone || '',
+      active: true,
+    });
+    if (error) {
+      say('مش اتضاف: ' + error.message, true);
+      return;
+    }
+    const rows = SECTIONS.map((s) => ({ user_id: uid, section: s[0], allowed: chosen.includes(s[0]) }));
+    const { error: e2 } = await sb.from('admin_permissions').upsert(rows, { onConflict: 'user_id,section' });
+    if (e2) {
+      say('الصلاحيات مش اتحفظت: ' + e2.message, true);
+      return;
+    }
+    const backA = await safeQ('admin_assistants', (r) => r.eq('user_id', uid));
+    const backP = await safeQ('admin_permissions', (r) => r.eq('user_id', uid));
+    if (backA.length && backP.filter((p) => p.allowed).length === chosen.length) {
+      say('المساعد اتضاف بصلاحياته — اتأكدنا من الخادم');
+      assistantsView();
+    } else {
+      say('الصلاحيات مش مطابقة في الخادم', true);
+    }
+  };
+  c2.appendChild(add);
+  view.appendChild(c2);
+
+  const c3 = card2('تصفح كـ', 'معاينة الشاشة بصلاحيات مساعد: الأقسام اللي مالوش صلاحية عليها بتختفي.');
+  const who = document.createElement('select');
+  const none = document.createElement('option');
+  none.value = '';
+  none.textContent = 'الأدمن الرئيسي (كل الأقسام)';
+  who.appendChild(none);
+  assistants.forEach((a) => {
+    const o = document.createElement('option');
+    o.value = a.user_id;
+    o.textContent = a.name || a.email || 'مساعد';
+    who.appendChild(o);
+  });
+  c3.appendChild(who);
+  who.onchange = () => {
+    if (!who.value) {
+      VIEW_AS = null;
+      say('رجعت لعرض الأدمن الرئيسي');
+    } else {
+      const a = assistants.find((x) => x.user_id === who.value);
+      VIEW_AS = { name: a.name || a.email || 'مساعد', sections: allowedFor(who.value) };
+      say('بتشوف اللوحة بصلاحيات ' + VIEW_AS.name);
+    }
+    applyViewAs();
+  };
+  view.appendChild(c3);
 }
 
 </script>

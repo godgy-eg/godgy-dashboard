@@ -2729,6 +2729,38 @@ async function gymView(opts) {
       dayRow.appendChild(c);
     });
     box.appendChild(dayRow);
+    const kindRow = el('div', 'row');
+    kindRow.style.marginTop = '8px';
+    kindRow.appendChild(el('div', 'line-l', 'نوع الخدمة'));
+    const kindSel = document.createElement('select');
+    kindSel.className = 'num';
+    const kindNone = document.createElement('option');
+    kindNone.value = '';
+    kindNone.textContent = 'بدون نوع (النسبة العامة)';
+    kindSel.appendChild(kindNone);
+    SWITCH_KINDS.forEach((pair) => {
+      const o = document.createElement('option');
+      o.value = pair[0];
+      o.textContent = pair[1];
+      if (s.kind === pair[0]) o.selected = true;
+      kindSel.appendChild(o);
+    });
+    if (!s.kind) kindSel.value = '';
+    kindSel.onchange = async () => {
+      const v = kindSel.value || null;
+      const { error } = await sb.from('services').update({ kind: v }).eq('id', s.id);
+      if (error) {
+        alert('مش اتحفظ: ' + error.message);
+        return;
+      }
+      go('gym', { id: id });
+    };
+    kindRow.appendChild(kindSel);
+    box.appendChild(kindRow);
+    if (!s.kind) {
+      box.appendChild(el('div', 's', '⚠️ من غير نوع — عمولتها بتتحسب بالنسبة العامة لحد ما تحدد نوعها'));
+    }
+
     const actions = el('div', 'row');
     actions.style.marginTop = '8px';
     actions.appendChild(

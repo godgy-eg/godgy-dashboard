@@ -435,7 +435,6 @@ window.GODGY_SUPABASE = {
     <button class="nav" data-view="switches">🎛️ مفاتيح الخدمات</button>
     <button class="nav" data-view="prices">🏷️ الأسعار والباقات</button>
     <button class="nav" data-view="users">👥 المستخدمون</button>
-    <button class="nav" data-view="tickets">🎧 الدعم والصيانة</button>
     <button class="nav" data-view="assistants">🛡️ المساعدون</button>
     <button class="nav" data-view="broadcast">📣 إشعار عام</button>
     <button class="nav" data-view="audit">📜 سجل العمليات</button>
@@ -777,7 +776,7 @@ async function go(name, opts) {
       earnings: earningsView,
       switches: switchesView,
       prices: pricesView,
-      tickets: ticketsView,
+      tickets: supportView, // الصفحة القديمة اتشالت — الدعم كله في support_tickets
       assistants: assistantsView,
       broadcast: broadcastView,
       audit: auditView,

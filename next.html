@@ -810,6 +810,15 @@ async function paymentsView() {
   const list = el('div', 'list');
   rows.forEach((p) => {
     const acts = [];
+    if (p.receipt_path) {
+      acts.push(
+        btn('عرض الإيصال', '', async () => {
+          const { data, error } = await sb.storage.from('receipts').createSignedUrl(p.receipt_path, 300);
+          if (error) throw error;
+          window.open(data.signedUrl, '_blank');
+        })
+      );
+    }
     if (p.status === 'pending') {
       acts.push(
         btn('موافقة', 'ok', async () => {

@@ -439,6 +439,7 @@ window.GODGY_SUPABASE = {
     <button class="nav" data-view="assistants">🛡️ المساعدون</button>
     <button class="nav" data-view="broadcast">📣 إشعار عام</button>
     <button class="nav" data-view="audit">📜 سجل العمليات</button>
+    <button class="nav" data-view="support">🎫 تذاكر الدعم</button>
     <button class="nav" data-view="auditlogs">🕵️ سجل التغييرات (قبل/بعد)</button>
     <button class="nav" data-view="members">👤 الأعضاء والاشتراكات</button>
     <button class="nav" data-view="bookings">📅 الحجوزات</button>
@@ -781,6 +782,7 @@ async function go(name, opts) {
       broadcast: broadcastView,
       audit: auditView,
       auditlogs: auditLogsView,
+      support: supportView,
       gyms: () => gymsView(opts || {}),
       gym: () => gymView(opts || {}),
       members: () => membersView(opts || {}),
@@ -4102,6 +4104,118 @@ async function broadcastView() {
     c2.appendChild(box);
   });
   view.appendChild(c2);
+}
+
+/* ================== تذاكر الدعم ================== */
+const TICKET_CAT_AR = {
+  booking_payment: 'حجز أو دفع',
+  package_balance: 'باقة أو رصيد',
+  account: 'الحساب',
+  suggestion: 'اقتراح',
+  other: 'حاجة تانية',
+};
+const TICKET_STATUS_AR = { open: 'مفتوحة', answered: 'متردود عليها', closed: 'مقفولة' };
+const TICKET_STATUS_CLS = { open: 'wait', answered: 'ok', closed: '' };
+
+async function supportView(opts) {
+  const filter = (opts && opts.status) || 'all';
+  const tickets = await safeQ('support_tickets', (r) => r.order('created_at', { ascending: false }).limit(200));
+  let names = {};
+  try {
+    const profs = await q('profiles');
+    profs.forEach((p) => (names[p.id] = p.full_name || p.phone || p.role || 'مستخدم'));
+  } catch (e) {}
+
+  view.innerHTML = '';
+  view.appendChild(el('h2', null, 'تذاكر الدعم'));
+  view.appendChild(
+    el('p', 'muted', 'كل تذكرة جاية من التطبيق بتظهر هنا بالتفاصيل. الرد بيتسجل باسمك وبيوصل صاحب التذكرة إشعار في التطبيق.')
+  );
+
+  const counts = { all: tickets.length, open: 0, answered: 0, closed: 0 };
+  tickets.forEach((t) => (counts[t.status] = (counts[t.status] || 0) + 1));
+
+  const chips = el('div', 'row');
+  [
+    ['all', 'الكل'],
+    ['open', 'مفتوحة'],
+    ['answered', 'متردود عليها'],
+    ['closed', 'مقفولة'],
+  ].forEach(([k, label]) => {
+    const b = btn(label + ' — ' + numAr(counts[k] || 0), filter === k ? 'ok' : 'ghost', () => go('support', { status: k }));
+    b.classList.add('chip-btn');
+    chips.appendChild(b);
+  });
+  view.appendChild(chips);
+
+  const list = el('div', 'list');
+  const shown = filter === 'all' ? tickets : tickets.filter((t) => t.status === filter);
+  if (!shown.length) list.appendChild(el('p', 'muted', filter === 'all' ? 'مفيش تذاكر لسه.' : 'مفيش تذاكر بالحالة دي.'));
+
+  shown.forEach((t) => {
+    const box = el('div', 'item');
+    const row = el('div', 'row between');
+    row.appendChild(el('div', 't', TICKET_CAT_AR[t.category] || t.category));
+    row.appendChild(el('span', 'pill ' + (TICKET_STATUS_CLS[t.status] || ''), TICKET_STATUS_AR[t.status] || t.status));
+    box.appendChild(row);
+
+    const bits = [
+      'من: ' + (names[t.user_id] || t.user_id),
+      'التاريخ: ' + stamp(t.created_at),
+    ];
+    if (t.replied_at) bits.push('اترد عليها: ' + stamp(t.replied_at));
+    box.appendChild(el('div', 's', bits.join('\n')));
+    box.appendChild(el('div', 's', 'التفاصيل: ' + (t.details || '')));
+
+    if (t.reply) {
+      box.appendChild(el('div', 's', 'الرد: ' + t.reply));
+    }
+
+    const ta = document.createElement('textarea');
+    ta.className = 'reply';
+    ta.placeholder = t.reply ? 'تعديل الرد…' : 'اكتب الرد هنا…';
+    ta.value = t.reply || '';
+    box.appendChild(ta);
+
+    const acts = el('div', 'row');
+    acts.style.marginTop = '8px';
+    acts.appendChild(
+      btn('إرسال الرد', 'ok', async () => {
+        const text = (ta.value || '').trim();
+        if (!text) throw new Error('اكتب الرد الأول.');
+        let meId = null;
+        try {
+          if (sb.auth && sb.auth.getUser) {
+            const { data: me } = await sb.auth.getUser();
+            meId = (me && me.user && me.user.id) || null;
+          }
+        } catch (e) {}
+        const { error } = await sb
+          .from('support_tickets')
+          .update({
+            reply: text,
+            status: 'answered',
+            replied_by: meId,
+            replied_at: new Date().toISOString(),
+          })
+          .eq('id', t.id);
+        if (error) throw error;
+        go('support', { status: filter });
+      })
+    );
+    if (t.status !== 'closed') {
+      acts.appendChild(
+        btn('اقفل التذكرة', 'ghost', async () => {
+          const { error } = await sb.from('support_tickets').update({ status: 'closed' }).eq('id', t.id);
+          if (error) throw error;
+          go('support', { status: filter });
+        })
+      );
+    }
+    box.appendChild(acts);
+    list.appendChild(box);
+  });
+  view.appendChild(list);
 }
 
 /* ================== سجل التغييرات (قبل/بعد) ================== */

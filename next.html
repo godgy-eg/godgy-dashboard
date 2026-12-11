@@ -3366,6 +3366,46 @@ async function switchesView() {
   });
   view.appendChild(c3);
 
+  const govs = await (async () => {
+    try {
+      const { data, error } = await sb.rpc('governorate_gym_counts');
+      if (error) return [];
+      return data || [];
+    } catch (e) {
+      return [];
+    }
+  })();
+  const saveGov = async (name, enabled, node) => {
+    node.classList.toggle('on', enabled);
+    const { error } = await sb
+      .from('governorates')
+      .update({ enabled, updated_at: new Date().toISOString() })
+      .eq('name', name);
+    if (error) {
+      node.classList.toggle('on', !enabled);
+      say('مش اتحفظ: ' + error.message, true);
+      return;
+    }
+    const back = await safeQ('governorates', (r) => r.eq('name', name));
+    const val = back[0] ? back[0].enabled : null;
+    node.classList.toggle('on', !!val);
+    say(name + ': ' + (val ? 'مفتوحة' : 'مقفولة') + ' — اتأكدنا من الخادم');
+  };
+  const c4 = card2(
+    'المحافظات المفتوحة',
+    'كل محافظة بتتفتح لوحدها. المحافظة المقفولة: جيماتها مش ظاهرة في التطبيق، وأي حجز جديد فيها بيترفض على الخادم. الحجوزات والاشتراكات القايمة شغالة زي ما هي. الرقم جنب كل محافظة = عدد الجيمات اللي فيها.'
+  );
+  govs.forEach((g) => {
+    c4.appendChild(
+      toggleRow(
+        g.name + (g.gyms_count ? ' — ' + numAr(g.gyms_count) + ' جيم' : ' — مفيش جيمات'),
+        !!g.enabled,
+        (v, n) => saveGov(g.name, v, n)
+      )
+    );
+  });
+  view.appendChild(c4);
+
   view.appendChild(
     card2(
       'إزاي القفل شغال',

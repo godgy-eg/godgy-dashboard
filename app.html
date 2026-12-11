@@ -490,6 +490,20 @@ const VIEW_SECTION = {
   bookings: 'bookings', queues: 'bookings', wallets: 'commission', freesale: 'gyms',
   reports: 'earnings', banned: 'gyms', settings: 'commission', ads: 'prices',
 };
+function toast(text, bad) {
+  let t = document.getElementById('godgyToast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'godgyToast';
+    t.style.cssText = 'position:fixed;inset-inline:0;bottom:18px;margin:auto;max-width:420px;padding:12px 16px;border-radius:12px;background:#1F2328;color:#fff;font-size:15px;text-align:center;z-index:9999;box-shadow:0 6px 24px rgba(0,0,0,.18)';
+    document.body.appendChild(t);
+  }
+  t.textContent = text;
+  t.style.background = bad ? '#B42318' : '#1F2328';
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.remove(), 4000);
+}
+
 const roleAr = (r) => ROLE_AR[r] || r || '—';
 
 const stamp = (v) =>
@@ -527,7 +541,7 @@ function btn(label, cls, onClick) {
     try {
       await onClick();
     } catch (e) {
-      alert(e.message || String(e));
+      toast(e.message || String(e), true);
     } finally {
       b.disabled = false;
     }
@@ -619,30 +633,111 @@ const SECTION_AR = {
 async function teamView() {
   view.innerHTML = '';
   const { data: rows, error } = await sb.rpc('team_list');
+  const head = card2('الفريق والصلاحيات', 'الأدمن الرئيسي بس اللي بيضيف ويعدل ويشيل. الصلاحيات متطبقة في قاعدة البيانات، مش في الأزرار.');
+  const msg = el('p', 'muted', '');
+  head.appendChild(msg);
+  view.appendChild(head);
+
   if (error) {
-    view.appendChild(card2('الفريق', 'مش مسموح: ' + error.message));
+    msg.textContent = 'مش مسموح: ' + error.message;
     return;
   }
-  const c = card2('الفريق والصلاحيات', 'الأدمن الرئيسي بس اللي بيضيف ويعدل ويشيل. الصلاحيات متطبقة في قاعدة البيانات، مش في الأزرار.');
-  const add = document.createElement('button');
-  add.className = 'primary';
-  add.textContent = 'ضيف واحد للفريق';
-  c.appendChild(add);
-  const msg = el('p', 'muted', '');
-  c.appendChild(msg);
-  view.appendChild(c);
 
-  add.onclick = async () => {
-    const email = prompt('ايميل الحساب (لازم يكون عامل حساب في اللوحة)');
-    if (!email) return;
-    const name = prompt('الاسم') || '';
-    const secs = prompt('الاقسام، مفصولة بفاصلة: ' + Object.keys(SECTION_AR).join(', '), 'tickets') || '';
-    const list = secs.split(',').map((x) => x.trim()).filter((x) => SECTION_AR[x]);
-    const { data, error: e } = await sb.rpc('team_add', { p_email: email.trim(), p_name: name, p_sections: list });
-    if (e) { msg.textContent = 'مش قادرين: ' + e.message; return; }
-    msg.textContent = 'اتضاف.';
-    go('team');
+  const form = document.createElement('div');
+  form.className = 'card';
+  form.style.display = 'none';
+  view.appendChild(form);
+  let editing = null;
+
+  const openForm = (row) => {
+    editing = row || null;
+    form.innerHTML = '';
+    form.style.display = '';
+    const t = document.createElement('h3');
+    t.textContent = row ? 'تعديل ' + (row.email || '') : 'ضيف واحد للفريق';
+    form.appendChild(t);
+
+    const nameL = document.createElement('label');
+    nameL.textContent = 'الاسم';
+    const nameI = document.createElement('input');
+    nameI.value = row ? (row.name || '') : '';
+    form.appendChild(nameL);
+    form.appendChild(nameI);
+
+    const emailL = document.createElement('label');
+    emailL.textContent = 'الإيميل';
+    const emailI = document.createElement('input');
+    emailI.type = 'email';
+    emailI.value = row ? (row.email || '') : '';
+    emailI.disabled = !!row;
+    form.appendChild(emailL);
+    form.appendChild(emailI);
+
+    const secTitle = document.createElement('p');
+    secTitle.className = 'muted';
+    secTitle.textContent = 'الأقسام المسموحة';
+    form.appendChild(secTitle);
+
+    const boxes = {};
+    Object.keys(SECTION_AR).forEach((k) => {
+      const lab = document.createElement('label');
+      lab.className = 'check';
+      lab.style.display = 'flex';
+      lab.style.alignItems = 'center';
+      lab.style.gap = '6px';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = !!(row && (row.sections || []).indexOf(k) !== -1);
+      boxes[k] = cb;
+      lab.appendChild(cb);
+      const sp = document.createElement('span');
+      sp.textContent = SECTION_AR[k];
+      lab.appendChild(sp);
+      form.appendChild(lab);
+    });
+
+    const save = document.createElement('button');
+    save.className = 'primary';
+    save.textContent = 'حفظ';
+    const cancel = document.createElement('button');
+    cancel.textContent = 'إلغاء';
+    cancel.style.marginInlineStart = '8px';
+    form.appendChild(save);
+    form.appendChild(cancel);
+
+    const fmsg = el('p', 'err', '');
+    form.appendChild(fmsg);
+
+    cancel.onclick = () => { form.style.display = 'none'; editing = null; };
+
+    save.onclick = async () => {
+      fmsg.textContent = '';
+      const secs = Object.keys(boxes).filter((k) => boxes[k].checked);
+      save.disabled = true;
+      save.textContent = 'بيحفظ...';
+      try {
+        let res;
+        if (editing) {
+          res = await sb.rpc('team_save', { p_user_id: editing.user_id, p_name: nameI.value.trim(), p_active: editing.active, p_sections: secs });
+        } else {
+          if (!emailI.value.trim()) { fmsg.textContent = 'اكتب الإيميل.'; return; }
+          res = await sb.rpc('team_add', { p_email: emailI.value.trim(), p_name: nameI.value.trim(), p_sections: secs });
+        }
+        if (res.error) { fmsg.textContent = 'مش قادرين نحفظ: ' + res.error.message; return; }
+        form.style.display = 'none';
+        go('team');
+      } finally {
+        save.disabled = false;
+        save.textContent = 'حفظ';
+      }
+    };
   };
+
+  const addBtn = document.createElement('button');
+  addBtn.className = 'primary';
+  addBtn.textContent = 'ضيف واحد للفريق';
+  addBtn.onclick = () => openForm(null);
+  head.appendChild(addBtn);
 
   const list = document.createElement('div');
   list.className = 'grid';
@@ -650,37 +745,51 @@ async function teamView() {
 
   (rows || []).forEach((r) => {
     const card = card2(r.name || r.email || '—', (r.email || '') + (r.is_main ? ' · الأدمن الرئيسي' : '') + ' · ' + (r.active ? 'مفعّل' : 'موقوف'));
-    const secs = (r.sections || []).map((x) => SECTION_AR[x] || x).join(' · ') || 'مفيش اقسام';
+    const secs = (r.sections || []).map((x) => SECTION_AR[x] || x).join(' · ') || 'مفيش أقسام';
     card.appendChild(el('p', 'muted', secs));
     card.appendChild(el('p', 'muted', 'آخر دخول: ' + (r.last_sign_in ? new Date(r.last_sign_in).toLocaleString('ar-EG') : 'لسه')));
     if (!r.is_main) {
       const ed = document.createElement('button');
-      ed.textContent = 'تعديل الاقسام';
-      ed.onclick = async () => {
-        const cur = (r.sections || []).join(',');
-        const inp = prompt('الاقسام، مفصولة بفاصلة: ' + Object.keys(SECTION_AR).join(', '), cur);
-        if (inp === null) return;
-        const list2 = inp.split(',').map((x) => x.trim()).filter((x) => SECTION_AR[x]);
-        const { error: e } = await sb.rpc('team_save', { p_user_id: r.user_id, p_name: r.name, p_active: r.active, p_sections: list2 });
-        if (e) { msg.textContent = 'مش قادرين: ' + e.message; return; }
-        go('team');
-      };
+      ed.textContent = 'تعديل';
+      ed.onclick = () => openForm(r);
       const tg = document.createElement('button');
-      tg.textContent = r.active ? 'ايقاف' : 'تفعيل';
+      tg.textContent = r.active ? 'إيقاف' : 'تفعيل';
+      tg.style.marginInlineStart = '6px';
       tg.onclick = async () => {
+        msg.textContent = '';
         const { error: e } = await sb.rpc('team_save', { p_user_id: r.user_id, p_name: r.name, p_active: !r.active, p_sections: r.sections || [] });
         if (e) { msg.textContent = 'مش قادرين: ' + e.message; return; }
         go('team');
       };
       const rm = document.createElement('button');
       rm.textContent = 'شيل';
-      rm.onclick = async () => {
-        if (!confirm('تشيل ' + (r.email || '') + ' من الفريق؟')) return;
-        const { error: e } = await sb.rpc('team_remove', { p_user_id: r.user_id });
-        if (e) { msg.textContent = 'مش قادرين: ' + e.message; return; }
-        go('team');
+      rm.style.marginInlineStart = '6px';
+      rm.onclick = () => {
+        const c = document.createElement('div');
+        c.className = 'card';
+        c.style.borderColor = '#EA580C';
+        const q = el('p', '', 'تشيل ' + (r.email || '') + ' من الفريق؟');
+        const yes = document.createElement('button');
+        yes.className = 'primary';
+        yes.textContent = 'أيوه، شيله';
+        const no = document.createElement('button');
+        no.textContent = 'لا';
+        no.style.marginInlineStart = '8px';
+        no.onclick = () => c.remove();
+        yes.onclick = async () => {
+          yes.disabled = true;
+          const { error: e } = await sb.rpc('team_remove', { p_user_id: r.user_id });
+          if (e) { msg.textContent = 'مش قادرين: ' + e.message; return; }
+          go('team');
+        };
+        c.appendChild(q);
+        c.appendChild(yes);
+        c.appendChild(no);
+        card.appendChild(c);
       };
-      [ed, tg, rm].forEach((b, i) => { b.style.marginTop = '6px'; if (i) b.style.marginInlineStart = '6px'; card.appendChild(b); });
+      card.appendChild(ed);
+      card.appendChild(tg);
+      card.appendChild(rm);
     }
     list.appendChild(card);
   });
@@ -1329,7 +1438,7 @@ async function usersView() {
       const { error } = await sb.from('profiles').update({ role: next }).eq('id', u.id);
       sel.disabled = false;
       if (error) {
-        alert(error.message);
+        toast(error.message, true);
         sel.value = u.role;
         return;
       }
@@ -1749,7 +1858,7 @@ async function settingsView() {
       fields.forEach(([k]) => (payload[k] = inputs[k].value.trim()));
       const { error } = await sb.from('payment_settings').upsert(payload);
       if (error) throw error;
-      alert('اتحفظت.');
+      toast('اتحفظت.');
     })
   );
   view.appendChild(card);
@@ -2573,9 +2682,9 @@ async function gymView(opts) {
     btn('لينك صفحة الجيم', '', async () => {
       try {
         await navigator.clipboard.writeText(pageUrl);
-        alert('اللينك اتنسخ — ابعته للعميل على واتساب:\n' + pageUrl);
+        toast('اللينك اتنسخ — ابعته للعميل على واتساب: ' + pageUrl);
       } catch (e) {
-        window.prompt('انسخ اللينك ده وابعته للعميل:', pageUrl);
+        toast('اللينك: ' + pageUrl);
       }
     })
   );
@@ -2861,7 +2970,7 @@ async function gymView(opts) {
       const v = kindSel.value || null;
       const { error } = await sb.from('services').update({ kind: v }).eq('id', s.id);
       if (error) {
-        alert('مش اتحفظ: ' + error.message);
+        toast('مش اتحفظ: ' + error.message, true);
         return;
       }
       go('gym', { id: id });

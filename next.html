@@ -3561,14 +3561,71 @@ async function pricesView() {
     feeCard('offer', 'إجمالي نشر العرض (ج.م)', 'نفس القاعدة: إجمالي المدة، والعرض بيتخصم من محفظة صاحب الجيم بالسعر ده.')
   );
 
-  const c3 = card2('باقات صاحب الجيم (ج.م)', 'الباقات اللي بتظهر لصاحب الجيم وهو بيشحن محفظته.');
+  const c3 = card2(
+    'باقات صاحب الجيم (ج.م)',
+    'الباقات اللي بتظهر لصاحب الجيم وهو بيشحن محفظته. المبلغ اللي بيدفعه، والزيادة (بونص) اللي بتتحسب له فوقه لو فيه.'
+  );
+  const reloadPrices = () => {
+    pricesView();
+  };
   packs.forEach((row) => {
     c3.appendChild(
-      numRow(row.label, row.amount, 'ج.م', (v) =>
+      numRow(row.label + ' — المبلغ', row.amount, 'ج.م', (v) =>
         savePrice('gym_packages', 'amount', 'id', row.id, v, row.label)
       )
     );
+    c3.appendChild(
+      numRow(row.label + ' — بونص', Number(row.bonus || 0), 'ج.م', async (v) => {
+        const { error } = await sb
+          .from('gym_packages')
+          .update({ bonus: v, updated_at: new Date().toISOString() })
+          .eq('id', row.id);
+        if (error) {
+          say('مش اتحفظ: ' + error.message, true);
+          return;
+        }
+        const back = await safeQ('gym_packages', (q) => q.eq('id', row.id));
+        say(row.label + ' بونص: ' + numAr(back[0] ? back[0].bonus : 0) + ' ج.م — اتأكدنا من الخادم');
+      })
+    );
+    const del = document.createElement('button');
+    del.className = 'ghost';
+    del.textContent = 'امسح ' + row.label;
+    del.onclick = async () => {
+      const { error } = await sb.from('gym_packages').delete().eq('id', row.id);
+      if (error) {
+        say('مش اتمسح: ' + error.message, true);
+        return;
+      }
+      say(row.label + ' اتمسح — اتأكدنا من الخادم');
+      reloadPrices();
+    };
+    c3.appendChild(del);
   });
+
+  const addBtn = document.createElement('button');
+  addBtn.className = 'secondary';
+  addBtn.textContent = 'ضيف باقة';
+  addBtn.onclick = async () => {
+    const nextSort = packs.reduce((m, r) => Math.max(m, Number(r.sort || 0)), 0) + 1;
+    const lastAmount = packs.length ? Number(packs[packs.length - 1].amount) : 1000;
+    const amount = lastAmount > 0 ? lastAmount + 500 : 1000;
+    const { error } = await sb.from('gym_packages').insert({
+      label: 'باقة ' + amount,
+      amount,
+      bonus: 0,
+      sort: nextSort,
+      enabled: true,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) {
+      say('مش اتضاف: ' + error.message, true);
+      return;
+    }
+    say('اتضافت باقة ' + numAr(amount) + ' — اتأكدنا من الخادم');
+    reloadPrices();
+  };
+  c3.appendChild(addBtn);
   view.appendChild(c3);
 }
 

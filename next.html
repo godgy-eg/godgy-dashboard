@@ -467,6 +467,12 @@ const DEMO_DATA = {
     { id: 'bk10', code: 'BK-1050', amount: 95, status: 'booked', service_id: 's1', gym_id: 'g1', trainee_id: 'u3', buyer_name: 'سارة إبراهيم', buyer_phone: '01233445566', booked_at: daysAgo(6) },
   ],
   subscriptions: [ { id: 'sb1' }, { id: 'sb2' } ],
+  ratings: [
+    { id: 'r1', kind: 'trainee', subject: 'محمود سيد', gym_name: 'جيم النخيل', stars: 5, note: 'ملتزم وبيلتزم بالمواعيد', created_at: daysAgo(2) },
+    { id: 'r2', kind: 'trainee', subject: 'محمود سيد', gym_name: 'جيم النخيل', stars: 4, note: 'اتأخر مرة', created_at: daysAgo(6) },
+    { id: 'r3', kind: 'trainee', subject: 'سارة إبراهيم', gym_name: 'جيم أكتوبر', stars: 4, note: '', created_at: daysAgo(3) },
+    { id: 'r4', kind: 'gym', subject: null, gym_name: 'جيم النخيل', stars: 5, note: '', created_at: daysAgo(1) },
+  ],
   banned_members: [ { id: 'bn1', member_name: 'محمد س.', member_phone: '01112223334', gym_id: 'جيم النخيل', reason: 'إلغاء حجوزات متكرر', active: true } ],
   maintenance_reports: [ { id: 'm1', title: 'جهاز المشي رقم ٣', details: 'الصوت عالي والشاشة بتفصل', status: 'new', created_at: now } ],
   payment_settings: [ { id: true, instapay: '', vodafone_cash: '', bank_account: '' } ],
@@ -1138,6 +1144,25 @@ async function usersView() {
     rows = profs.map((p) => ({ ...p, email: '', gyms: '' }));
   }
 
+  if (!rows.length) {
+    const profs = await safeQ('profiles', (r) => r.order('created_at', { ascending: false }).limit(300));
+    if (profs.length) rows = profs.map((p) => ({ ...p, email: '', gyms: '' }));
+  }
+
+  const ratings = await safeQ('ratings', (r) => r.order('created_at', { ascending: false }).limit(2000));
+  const ratingsFor = (u) =>
+    ratings.filter((r) => {
+      if (String(r.kind || '') !== 'trainee') return false;
+      if (r.subject_id) return r.subject_id === u.id;
+      const name = String(u.full_name || '').trim();
+      return name !== '' && String(r.subject || '').trim() === name;
+    });
+  const starsOf = (list) => {
+    if (!list.length) return null;
+    const avg = list.reduce((s, r) => s + Number(r.stars || 0), 0) / list.length;
+    return { avg: Math.round(avg * 10) / 10, count: list.length };
+  };
+
   const box = el('div', 'row');
   box.style.margin = '10px 0';
   const search = document.createElement('input');
@@ -1152,10 +1177,17 @@ async function usersView() {
   }
   const counter = el('p', 'muted', '');
   view.appendChild(counter);
+  view.appendChild(
+    el(
+      'p',
+      'muted',
+      'التقييم بيتطابق على رقم الحساب (subject_id). التقييمات القديمة اللي اتكتبت بالاسم بس لسه بتتحسب بالاسم لحد ما تتحدث.'
+    )
+  );
 
   const table = el('table', 'users-table');
   const head = el('tr');
-  ['الاسم', 'البريد', 'الدور', 'الموبايل', 'الجيم', 'تاريخ التسجيل'].forEach((h) =>
+  ['الاسم', 'التقييم', 'البريد', 'الدور', 'الموبايل', 'الجيم', 'تاريخ التسجيل'].forEach((h) =>
     head.appendChild(el('th', null, h))
   );
   table.appendChild(head);
@@ -1209,6 +1241,8 @@ async function usersView() {
     list.forEach((u) => {
       const tr = el('tr');
       tr.appendChild(el('td', null, u.full_name || '—'));
+      const st = starsOf(ratingsFor(u));
+      tr.appendChild(el('td', null, st ? '★ ' + numAr(st.avg) + ' (' + numAr(st.count) + ')' : '—'));
       tr.appendChild(el('td', null, u.email || '—'));
       const roleCell = el('td');
       roleCell.appendChild(roleSel(u));
@@ -1234,7 +1268,26 @@ async function usersView() {
       lines.push('الموبايل: ' + (u.phone || '—'));
       lines.push('الجيم: ' + (u.gyms || '—'));
       lines.push('اتسجل: ' + dayOnly(u.created_at));
+      const mine = ratingsFor(u);
+      const st2 = starsOf(mine);
+      lines.push('التقييم: ' + (st2 ? '★ ' + numAr(st2.avg) + ' من ' + numAr(st2.count) + ' تقييم' : 'مفيش تقييمات لسه'));
       card.appendChild(el('div', 's', lines.join('\n')));
+      if (mine.length) {
+        const details = el('div', 's');
+        details.style.display = 'none';
+        mine.forEach((r) => {
+          const bits = ['★ ' + numAr(r.stars) + ' — ' + (r.gym_name || 'جيم')];
+          if (r.note) bits.push(r.note);
+          bits.push(dayOnly(r.created_at));
+          details.appendChild(el('div', 'card-s', bits.join(' • ')));
+        });
+        const toggle = el('button', 'chip-btn', 'التقييمات (' + numAr(mine.length) + ')');
+        toggle.onclick = () => {
+          details.style.display = details.style.display === 'none' ? 'block' : 'none';
+        };
+        card.appendChild(toggle);
+        card.appendChild(details);
+      }
       const crow = el('div', 'row');
       crow.style.marginTop = '8px';
       crow.appendChild(roleSel(u));
@@ -1245,7 +1298,7 @@ async function usersView() {
     if (!list.length) {
       const tr = el('tr');
       const td = el('td', null, 'مفيش نتايج.');
-      td.colSpan = 6;
+      td.colSpan = 7;
       tr.appendChild(td);
       body.appendChild(tr);
     }

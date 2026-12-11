@@ -415,7 +415,8 @@ window.GODGY_SUPABASE = {
     <label>كلمة السر</label>
     <input id="password" type="password" autocomplete="current-password" />
     <button id="signin" class="primary">دخول</button>
-    <button id="firstAdmin" class="primary" style="margin-top:8px;background:#1F2328">إنشاء حساب الأدمن (أول مرة فقط)</button>
+    <button id="googleAdmin" class="primary" style="margin-top:8px">الدخول بجوجل (أول مرة = حساب الأدمن)</button>
+    <button id="firstAdmin" class="primary" style="margin-top:8px;background:#1F2328">إنشاء حساب الأدمن بالبريد (أول مرة فقط)</button>
     <p class="muted" style="font-size:13px">لو مفيش أدمن في النظام، الزرار ده بيعمل حساب الأدمن. بعد كده بيقفل وبيدخل بالأدمن بس.</p>
     <p id="loginErr" class="err"></p>
   </div>
@@ -684,11 +685,22 @@ async function boot() {
   }
   const { data } = await sb.auth.getSession();
   if (data.session) {
-    const { data: prof } = await sb
+    let { data: prof } = await sb
       .from('profiles')
       .select('role, full_name')
       .eq('id', data.session.user.id)
       .maybeSingle();
+    if ((!prof || prof.role !== 'admin') && sessionStorage.getItem('godgy_first_admin') === '1') {
+      sessionStorage.removeItem('godgy_first_admin');
+      const { data: claim } = await sb.rpc('claim_first_admin');
+      if (claim && claim.ok === true) {
+        prof = { role: 'admin', full_name: (prof && prof.full_name) || '' };
+      } else {
+        await sb.auth.signOut();
+        showLogin('في أدمن بالفعل في النظام — سجّل دخول بحساب الأدمن.');
+        return;
+      }
+    }
     if (!prof || prof.role !== 'admin') {
       await sb.auth.signOut();
       showLogin('الحساب ده مش أدمن.');
@@ -746,6 +758,19 @@ $('#signin').onclick = async () => {
     $('#loginErr').textContent = 'مش قادرين نوصل للسيرفر — جرب تاني.';
   } finally {
     btn.disabled = false;
+  }
+};
+
+$('#googleAdmin').onclick = async () => {
+  $('#loginErr').textContent = '';
+  sessionStorage.setItem('godgy_first_admin', '1');
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: location.href.split('?')[0] },
+  });
+  if (error) {
+    sessionStorage.removeItem('godgy_first_admin');
+    $('#loginErr').textContent = 'جوجل مش متاح دلوقتي: ' + error.message;
   }
 };
 

@@ -176,6 +176,7 @@ table select{padding:6px 8px;font-size:12px;border-radius:10px;background:var(--
   .view{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
   .view > h2,.view > p,.view > .row,.view > .stats,.view > .kpis,.view > .list,.view > table{grid-column:1/-1}
   .view > .card,.view > .card2{max-width:none}
+  .view > .card2.span2{grid-column:1/-1}
   .view > .card{max-width:720px}
   .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;align-items:start}
   .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -794,6 +795,9 @@ async function go(name, opts) {
     }[name];
     view.innerHTML = '';
     await render();
+    // كارت واحد بس في الصفحة؟ ياخد العرض كله على الديسكتوب بدل ما يسيب نص الشاشة فاضي
+    const loneCards = view.querySelectorAll(':scope > .card2');
+    if (loneCards.length === 1) loneCards[0].classList.add('span2');
     if (DEMO)
       view.querySelectorAll('button').forEach((b) => {
         if (!b.classList.contains('seg-b') && !b.classList.contains('chip-btn')) b.disabled = true;

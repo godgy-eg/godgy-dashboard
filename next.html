@@ -408,6 +408,7 @@ window.GODGY_SUPABASE = {
     <button class="nav" data-view="assistants">🛡️ المساعدون</button>
     <button class="nav" data-view="broadcast">📣 إشعار عام</button>
     <button class="nav" data-view="audit">📜 سجل العمليات</button>
+    <button class="nav" data-view="auditlogs">🕵️ سجل التغييرات (قبل/بعد)</button>
     <button class="nav" data-view="members">👤 الأعضاء والاشتراكات</button>
     <button class="nav" data-view="bookings">📅 الحجوزات</button>
     <button class="nav" data-view="wallets">👛 المحافظ</button>
@@ -748,6 +749,7 @@ async function go(name, opts) {
       assistants: assistantsView,
       broadcast: broadcastView,
       audit: auditView,
+      auditlogs: auditLogsView,
       gyms: () => gymsView(opts || {}),
       gym: () => gymView(opts || {}),
       members: () => membersView(opts || {}),
@@ -4063,6 +4065,66 @@ async function broadcastView() {
     c2.appendChild(box);
   });
   view.appendChild(c2);
+}
+
+/* ================== سجل التغييرات (قبل/بعد) ================== */
+const AUDIT_TABLE_AR = {
+  services: 'الخدمات', wallets: 'المحافظ', profiles: 'الحسابات',
+  payment_settings: 'إعدادات الدفع', gyms: 'الجيمات',
+};
+const AUDIT_ACTION_AR = { insert: 'إضافة', update: 'تعديل', delete: 'حذف' };
+
+function auditDiff(oldD, newD) {
+  const o = oldD || {}, n = newD || {};
+  const keys = Array.from(new Set([...Object.keys(o), ...Object.keys(n)]));
+  const skip = new Set(['created_at', 'updated_at', 'updated_by', 'id']);
+  const out = [];
+  keys.forEach((k) => {
+    if (skip.has(k)) return;
+    const a = o[k], b = n[k];
+    if (JSON.stringify(a) === JSON.stringify(b)) return;
+    const show = (v) => (v === null || v === undefined || v === '' ? '(فاضي)' : String(v));
+    out.push(k + ': ' + show(a) + ' → ' + show(b));
+  });
+  return out;
+}
+
+async function auditLogsView() {
+  view.innerHTML = '';
+  view.appendChild(el('p', 'muted', 'بيحمّل…'));
+  const rows = await safeQ('audit_logs', (r) => r.order('created_at', { ascending: false }).limit(200));
+  let names = {};
+  try {
+    const profs = await q('profiles');
+    profs.forEach((p) => (names[p.id] = p.full_name || p.phone || p.role || ''));
+  } catch (e) {}
+  view.innerHTML = '';
+  const c = card2(
+    'سجل التغييرات — مين غيّر إيه وامتى',
+    'كل إضافة أو تعديل أو حذف على الخدمات والمحافظ والحسابات وإعدادات الدفع والجيمات بيتسجل هنا لوحده، بالقيمة قبل وبعد. الصفوف دي محدش يقدر يعدّلها أو يمسحها.'
+  );
+  if (!rows.length) {
+    c.appendChild(el('div', 'card-s', 'مفيش تغييرات مسجلة لسه.'));
+  }
+  rows.forEach((r) => {
+    const box = el('div', 'line');
+    const left = el('div');
+    left.appendChild(
+      el('div', 'line-l',
+        (AUDIT_ACTION_AR[r.action] || r.action) + ' في ' + (AUDIT_TABLE_AR[r.table_name] || r.table_name))
+    );
+    const diffs = auditDiff(r.old_data, r.new_data);
+    left.appendChild(el('div', 's', diffs.length ? diffs.join('\n') : 'نفس القيمة (تحديث بدون تغيير)'));
+    left.appendChild(
+      el('div', 's',
+        'بواسطة: ' + (names[r.user_id] || r.user_id || 'نظام') +
+        ' • ' + new Date(r.created_at).toLocaleString('ar-EG') +
+        ' • صف: ' + (r.record_id || '-'))
+    );
+    box.appendChild(left);
+    c.appendChild(box);
+  });
+  view.appendChild(c);
 }
 
 /* ================== سجل العمليات ================== */

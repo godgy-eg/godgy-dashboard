@@ -161,6 +161,11 @@ table select{padding:6px 8px;font-size:12px;border-radius:10px;background:var(--
 
 .reply{width:100%;margin-top:10px;padding:10px 12px;border-radius:14px;border:1px solid var(--border);background:var(--surface2);font-family:inherit;font-size:13px;color:var(--text);resize:vertical}
 
+.viewas{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:12px 14px;margin-bottom:12px}
+.viewas-h{font-weight:900;font-size:13.5px}
+.viewas-note{color:var(--muted);font-size:11.5px;margin:4px 0 8px;line-height:1.7}
+.viewas select{width:100%}
+
 </style>
 <script>
 /* بديل صغير لمكتبة supabase-js — نفس الأسماء اللي اللوحة بتستخدمها،
@@ -384,6 +389,11 @@ window.GODGY_SUPABASE = {
     <button class="nav" data-view="ops">🚫 محظورين وصيانة</button>
     <button class="nav" data-view="settings">⚙️ إعدادات الدفع</button>
   </nav>
+  <div id="viewAs" class="viewas hidden">
+    <div class="viewas-h">تصفح كـ</div>
+    <div class="viewas-note">جرب تشوف اللوحة بصلاحيات مساعد: الأقسام اللي مالوش صلاحية عليها بتختفي.</div>
+    <select id="viewAsSel"></select>
+  </div>
   <div class="toolrow">
     <button class="mini" id="themeBtn">🌙 الوضع الليلي</button>
     <button class="mini" id="signout">خروج</button>
@@ -617,6 +627,7 @@ function showApp() {
   $('#app').classList.remove('hidden');
   if (DEMO) $('#demoBar').classList.remove('hidden');
   go('overview');
+  initViewAs();
 }
 
 $('#signin').onclick = async () => {
@@ -3881,6 +3892,43 @@ async function assistantsView() {
     applyViewAs();
   };
   view.appendChild(c3);
+}
+
+
+/* ================== تصفح كـ في الهيدر ================== */
+async function initViewAs() {
+  const box = document.getElementById('viewAs');
+  const sel = document.getElementById('viewAsSel');
+  if (!box || !sel) return;
+  const [assistants, perms] = await Promise.all([safeQ('admin_assistants'), safeQ('admin_permissions')]);
+  if (!assistants.length) {
+    box.classList.add('hidden');
+    return;
+  }
+  box.classList.remove('hidden');
+  sel.innerHTML = '';
+  const none = document.createElement('option');
+  none.value = '';
+  none.textContent = 'الأدمن الرئيسي (كل الأقسام)';
+  sel.appendChild(none);
+  assistants.forEach((a) => {
+    const o = document.createElement('option');
+    o.value = a.user_id;
+    o.textContent = a.name || a.email || 'مساعد';
+    sel.appendChild(o);
+  });
+  sel.onchange = () => {
+    if (!sel.value) {
+      VIEW_AS = null;
+    } else {
+      const a = assistants.find((x) => x.user_id === sel.value);
+      VIEW_AS = {
+        name: a.name || a.email || 'مساعد',
+        sections: perms.filter((p) => p.user_id === sel.value && p.allowed).map((p) => p.section),
+      };
+    }
+    applyViewAs();
+  };
 }
 
 </script>

@@ -173,14 +173,15 @@ table select{padding:6px 8px;font-size:12px;border-radius:10px;background:var(--
 @media(min-width:1024px){
   .app{max-width:1180px;padding:0 24px 64px}
   .tabs{flex-wrap:wrap;overflow:visible;row-gap:6px}
+  /* كل بلوك بياخد العرض كامل، واللي بيقف جنب بعض بنقول عليه .half */
   .view{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
-  .view > h2,.view > p,.view > .row,.view > .stats,.view > .kpis,.view > .list,.view > table{grid-column:1/-1}
+  .view > *{grid-column:1/-1}
+  .view > .half{grid-column:auto}
   .view > .card,.view > .card2{max-width:none}
-  .view > .card2.span2{grid-column:1/-1}
-  .view > .card{max-width:720px}
+  .view > .card input,.view > .card select,.view > .card textarea{max-width:520px}
   .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;align-items:start}
-  .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .stats{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+  .kpis{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
   table{width:100%}
   th,td{padding:9px 10px}
   /* الزراير جوه صف متمطش بعرض الشاشة على الديسكتوب */
@@ -3260,6 +3261,7 @@ async function overviewView() {
   heroRow.appendChild(heroL);
   heroRow.appendChild(det);
   hero.appendChild(heroRow);
+  hero.classList.add('half');
   view.appendChild(hero);
 
   const k = el('div', 'kpis');
@@ -3277,7 +3279,8 @@ async function overviewView() {
     value: bookings.filter((b) => b.booked_at && sameDay(b.booked_at, d)).length,
   }));
   chartCard.appendChild(bars7(series));
-  view.appendChild(chartCard);
+  chartCard.classList.add('half');
+  view.insertBefore(chartCard, k); // جنب كارت الأرباح على الديسكتوب
 
   const queues = card2('طوابير الشغل');
   [

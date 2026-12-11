@@ -490,6 +490,37 @@ const VIEW_SECTION = {
   bookings: 'bookings', queues: 'bookings', wallets: 'commission', freesale: 'gyms',
   reports: 'earnings', banned: 'gyms', settings: 'commission', ads: 'prices',
 };
+
+function uiConfirm(message, okText, cancelText) {
+  return new Promise((resolve) => {
+    const back = document.createElement('div');
+    back.style.cssText = 'position:fixed;inset:0;background:rgba(31,35,40,.45);display:flex;align-items:center;justify-content:center;z-index:10000;padding:18px';
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#fff;border-radius:16px;max-width:420px;width:100%;padding:18px;box-shadow:0 12px 40px rgba(0,0,0,.2)';
+    const p = document.createElement('p');
+    p.textContent = message;
+    p.style.cssText = 'font-size:16px;margin:0 0 16px;line-height:1.7';
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;justify-content:flex-start';
+    const yes = document.createElement('button');
+    yes.className = 'primary';
+    yes.textContent = okText || 'أيوه';
+    const no = document.createElement('button');
+    no.textContent = cancelText || 'لا';
+    const done = (v) => { back.remove(); resolve(v); };
+    yes.onclick = () => done(true);
+    no.onclick = () => done(false);
+    back.onclick = (e) => { if (e.target === back) done(false); };
+    row.appendChild(yes);
+    row.appendChild(no);
+    box.appendChild(p);
+    box.appendChild(row);
+    back.appendChild(box);
+    document.body.appendChild(back);
+    yes.focus();
+  });
+}
+
 function toast(text, bad) {
   let t = document.getElementById('godgyToast');
   if (!t) {
@@ -1429,7 +1460,7 @@ async function usersView() {
     sel.onchange = async () => {
       const next = sel.value;
       if (next === u.role) return;
-      const ok = confirm(`تحويل ${u.full_name || u.email || 'الحساب'} لـ ${roleAr(next)}؟`);
+      const ok = await uiConfirm(`تحويل ${u.full_name || u.email || 'الحساب'} لـ ${roleAr(next)}؟`);
       if (!ok) {
         sel.value = u.role;
         return;
@@ -2117,7 +2148,7 @@ function subCard(s, gyms, freezes) {
   if (s.cancel_requested && s.status !== 'canceled') {
     acts.appendChild(
       btn('تم الإلغاء', 'no', async () => {
-        if (!confirm('تلغي اشتراك ' + (s.buyer_name || 'العضو') + ' وتقفل الطلب؟')) return;
+        if (!await uiConfirm('تلغي اشتراك ' + (s.buyer_name || 'العضو') + ' وتقفل الطلب؟')) return;
         const { error } = await sb
           .from('subscriptions')
           .update({ status: 'canceled', cancel_requested: false })
@@ -2140,7 +2171,7 @@ function subCard(s, gyms, freezes) {
   if (s.status !== 'canceled') {
     acts.appendChild(
       btn('إلغاء', 'no', async () => {
-        if (!confirm('إلغاء الاشتراك ده؟')) return;
+        if (!await uiConfirm('إلغاء الاشتراك ده؟')) return;
         const { error } = await sb
           .from('subscriptions')
           .update({ status: 'canceled' })
@@ -2816,7 +2847,7 @@ async function gymView(opts) {
       null,
       [
         btn('حذف', 'no', async () => {
-          if (!confirm('حذف الفرع ' + (b.name || '') + '؟')) return;
+          if (!await uiConfirm('حذف الفرع ' + (b.name || '') + '؟')) return;
           const { error } = await sb.from('branches').delete().eq('id', b.id);
           if (error) throw error;
           go('gym', { id: id });
@@ -2862,7 +2893,7 @@ async function gymView(opts) {
         null,
         [
           btn('حذف', 'no', async () => {
-            if (!confirm('حذف الموظف ' + (s.name || '') + '؟')) return;
+            if (!await uiConfirm('حذف الموظف ' + (s.name || '') + '؟')) return;
             const { error } = await sb.from('staff').delete().eq('id', s.id);
             if (error) throw error;
             go('gym', { id: id });
@@ -3006,7 +3037,7 @@ async function gymView(opts) {
     );
     actions.appendChild(
       btn('حذف', 'no', async () => {
-        if (!confirm('حذف الخدمة ' + (s.name || '') + '؟')) return;
+        if (!await uiConfirm('حذف الخدمة ' + (s.name || '') + '؟')) return;
         const { error } = await sb.from('services').delete().eq('id', s.id);
         if (error) throw error;
         go('gym', { id: id });

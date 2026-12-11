@@ -418,6 +418,7 @@ window.GODGY_SUPABASE = {
     <button id="googleAdmin" class="primary" style="margin-top:8px">الدخول بجوجل (أول مرة = حساب الأدمن)</button>
     <button id="firstAdmin" class="primary" style="margin-top:8px;background:#1F2328">إنشاء حساب الأدمن بالبريد (أول مرة فقط)</button>
     <p class="muted" style="font-size:13px">لو مفيش أدمن في النظام، الزرار ده بيعمل حساب الأدمن. بعد كده بيقفل وبيدخل بالأدمن بس.</p>
+    <button id="forgot" style="margin-top:10px;background:none;color:#EA580C;border:1px solid #E7E4DE">نسيت كلمة السر؟</button>
     <p id="loginErr" class="err"></p>
   </div>
 </div>
@@ -679,6 +680,12 @@ async function q(table, build) {
 
 /* ---------- الدخول ---------- */
 async function boot() {
+  if (inRecovery()) {
+    showLogin('');
+    document.querySelector('#signin').textContent = 'احفظ كلمة السر الجديدة';
+    document.querySelector('#loginErr').textContent = 'اكتب كلمة السر الجديدة في الخانة اللي تحت، وبعدين اضغط احفظ.';
+    return;
+  }
   if (!LIB_OK && !DEMO) {
     showLogin('مكتبة الاتصال بالسيرفر مش اتحملت — جرّب تحديث الصفحة.');
     return;
@@ -726,8 +733,44 @@ function showApp() {
   initViewAs();
 }
 
+function inRecovery() {
+  return /type=recovery/.test(location.hash) || /type=recovery/.test(location.search);
+}
+
+$('#forgot').onclick = async () => {
+  $('#loginErr').textContent = '';
+  const email = $('#email').value.trim();
+  if (!email) {
+    $('#loginErr').textContent = 'اكتب بريدك الأول، وبعدين اضغط نسيت كلمة السر.';
+    return;
+  }
+  const { error } = await sb.auth.resetPasswordForEmail(email, {
+    redirectTo: location.origin + location.pathname,
+  });
+  $('#loginErr').textContent = error
+    ? 'مش قادرين نبعت الرسالة: ' + error.message
+    : 'بعتنا رسالة فيها لينك تغيير كلمة السر على ' + email + ' — افتحها واضغط اللينك، وهترجع هنا تكتب كلمة السر الجديدة.';
+};
+
 $('#signin').onclick = async () => {
   $('#loginErr').textContent = '';
+  if (inRecovery()) {
+    const pw = $('#password').value;
+    if (!pw || pw.length < 6) {
+      $('#loginErr').textContent = 'اكتب كلمة سر جديدة 6 حروف على الأقل.';
+      return;
+    }
+    const { error } = await sb.auth.updateUser({ password: pw });
+    if (error) {
+      $('#loginErr').textContent = 'مش قادرين نحفظ كلمة السر: ' + error.message;
+      return;
+    }
+    await sb.auth.signOut();
+    history.replaceState(null, '', location.pathname);
+    $('#loginErr').textContent = 'كلمة السر اتغيرت. سجّل دخول بيها دلوقتي.';
+    $('#password').value = '';
+    return;
+  }
   const email = $('#email').value.trim();
   const password = $('#password').value;
   if (!email || password.length < 6) {

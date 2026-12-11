@@ -325,7 +325,7 @@ window.GODGY_SUPABASE = {
 // بتتكلم مع Supabase مباشرة بالـ anon key، والصلاحيات محكومة بسياسات RLS
 // (الأدمن بس بيقرا التقارير ويوافق على الطلبات).
 
-const RECOVERY_LINK = /type=recovery/.test(location.hash) || /type=recovery/.test(location.search);
+let RECOVERY_LINK = /type=recovery/.test(location.hash) || /type=recovery/.test(location.search);
 const LIB_OK = !!(window.supabase && window.GODGY_SUPABASE);
 let sb = LIB_OK
   ? window.supabase.createClient(
@@ -549,6 +549,23 @@ async function boot() {
     showLogin('');
     document.querySelector('#signin').textContent = 'احفظ كلمة السر الجديدة';
     document.querySelector('#loginErr').textContent = 'اكتب كلمة السر الجديدة في الخانة اللي تحت، وبعدين اضغط احفظ.';
+    const card = document.querySelector('#login .card');
+    if (card && !card.querySelector('#exitRecovery')) {
+      const back = document.createElement('button');
+      back.id = 'exitRecovery';
+      back.textContent = 'الدخول بحسابي (من غير تغيير كلمة السر)';
+      back.style.cssText = 'margin-top:10px;background:none;color:#EA580C;border:1px solid #E7E4DE';
+      back.onclick = async () => {
+        RECOVERY_LINK = false;
+        try { history.replaceState(null, '', location.pathname); } catch (e) {}
+        try { await sb.auth.signOut(); } catch (e) {}
+        document.querySelector('#signin').textContent = 'دخول';
+        back.remove();
+        $('#loginErr').textContent = '';
+        boot();
+      };
+      card.appendChild(back);
+    }
     return;
   }
   if (!LIB_OK && !DEMO) {

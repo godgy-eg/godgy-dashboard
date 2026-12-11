@@ -3168,17 +3168,23 @@ async function earningsView() {
 /* ================== مفاتيح الخدمات ================== */
 const SWITCH_KINDS = [
   ['visit_men', 'زيارة رجالي'],
-  ['visit_women', 'زيارة نسائي'],
-  ['mixed', 'خدمة مختلطة (رجال + سيدات)'],
+  ['visit_women', 'زيارة سيدات'],
+  ['mixed', 'مختلطة'],
   ['women_only', 'خدمة سيدات فقط'],
+  ['pt', 'تمرين خاص'],
+  ['pool', 'حمام سباحة'],
+  ['sauna', 'ساونا'],
+  ['steam', 'غرفة بخار'],
+  ['jacuzzi', 'جاكوزي'],
+  ['zumba', 'زومبا ولياقة'],
+  ['crossfit', 'كروس فت وفتنس'],
+  ['massage', 'مساج واستشفاء'],
   ['sub_monthly', 'اشتراك شهري'],
   ['sub_quarterly', 'اشتراك ربع سنوي'],
   ['sub_half', 'اشتراك نصف سنوي'],
   ['sub_annual', 'اشتراك سنوي'],
-  ['sub_women', 'اشتراك سيدات'],
   ['freeze', 'تجميد الاشتراك'],
   ['resale', 'بيع الاشتراك'],
-  ['other', 'خدمات أخرى'],
 ];
 
 function toggleRow(label, on, onToggle) {

@@ -168,6 +168,24 @@ table select{padding:6px 8px;font-size:12px;border-radius:10px;background:var(--
   .stats{grid-template-columns:repeat(4,1fr)}
   .card{max-width:560px}
 }
+
+/* ===== ديسكتوب حقيقي: عمودين، كروت 2-3 في الصف، جداول بعرض كامل ===== */
+@media(min-width:1024px){
+  .app{max-width:1180px;padding:0 24px 64px}
+  .tabs{flex-wrap:wrap;overflow:visible;row-gap:6px}
+  .view{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+  .view > h2,.view > p,.view > .row,.view > .stats,.view > .kpis,.view > .list,.view > table{grid-column:1/-1}
+  .view > .card,.view > .card2{max-width:none}
+  .view > .card{max-width:720px}
+  .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;align-items:start}
+  .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+  table{width:100%}
+  th,td{padding:9px 10px}
+  /* الزراير جوه صف متمطش بعرض الشاشة على الديسكتوب */
+  .view .row button{width:auto;min-width:132px;margin-top:0}
+  .view .card button.primary,.view .card2 button.primary{max-width:320px}
+}
 @media(max-width:760px){
   .view{padding:0}
   table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}

@@ -2481,8 +2481,7 @@ async function gymView(opts) {
   const branches = await q('branches', (r) => r.eq('gym_id', id));
   const staff = await q('staff', (r) => r.eq('gym_id', id));
   const services = await q('services', (r) => r.eq('gym_id', id));
-  const svcIds = services.map((s) => s.id);
-  const slots = svcIds.length ? await q('service_slots', (r) => r.in('service_id', svcIds)) : [];
+  const slots = await q('service_slots');
   const days = await q('service_days');
   let owners = [];
   try {

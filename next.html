@@ -826,15 +826,6 @@ async function paymentsView() {
   const list = el('div', 'list');
   rows.forEach((p) => {
     const acts = [];
-    if (p.receipt_path) {
-      acts.push(
-        btn('عرض الإيصال', '', async () => {
-          const { data, error } = await sb.storage.from('receipts').createSignedUrl(p.receipt_path, 300);
-          if (error) throw error;
-          window.open(data.signedUrl, '_blank');
-        })
-      );
-    }
     if (p.status === 'pending') {
       acts.push(
         btn('موافقة', 'ok', async () => {
@@ -852,18 +843,37 @@ async function paymentsView() {
         })
       );
     }
-    list.appendChild(
-      item(
-        `${p.purpose || kindAr(p.kind)} — ${money(p.amount)}`,
-        `${p.method || ''} • ${stamp(p.created_at)}` +
-          (p.receipt_path ? '\nالإيصال مرفوع' : '\nمفيش إيصال'),
-        {
-          text: statusAr(p.status),
-          cls: statusCls(p.status),
-        },
-        acts
-      )
+    const card = item(
+      `${p.purpose || kindAr(p.kind)} — ${money(p.amount)}`,
+      `${p.method || ''} • ${stamp(p.created_at)}` +
+        (p.receipt_path ? '\nالإيصال مرفوع' : '\nمفيش إيصال'),
+      {
+        text: statusAr(p.status),
+        cls: statusCls(p.status),
+      },
+      acts
     );
+    list.appendChild(card);
+    if (p.receipt_path) {
+      (async () => {
+        try {
+          const { data } = await sb.storage.from('receipts').createSignedUrl(p.receipt_path, 600);
+          if (!data || !data.signedUrl) return;
+          const link = document.createElement('a');
+          link.href = data.signedUrl;
+          link.target = '_blank';
+          const img = document.createElement('img');
+          img.src = data.signedUrl;
+          img.alt = 'الإيصال';
+          img.style.cssText =
+            'width:100%;max-height:240px;object-fit:contain;border-radius:12px;margin-top:10px;border:1px solid var(--border);background:var(--surface2)';
+          link.appendChild(img);
+          card.appendChild(link);
+        } catch (e) {
+          /* مفيش صورة معروضة: السطر فوق بيقول إن الإيصال مرفوع */
+        }
+      })();
+    }
   });
   if (!rows.length) list.appendChild(el('p', 'muted', 'مفيش طلبات دفع.'));
   view.appendChild(list);
@@ -3758,8 +3768,14 @@ async function assistantsView() {
   ]);
   let me = null;
   try {
-    const s = await sb.auth.getUser();
-    me = s && s.data && s.data.user ? s.data.user.id : null;
+    if (sb.auth.getUser) {
+      const s = await sb.auth.getUser();
+      me = s && s.data && s.data.user ? s.data.user.id : null;
+    }
+    if (!me && sb.auth.getSession) {
+      const g = await sb.auth.getSession();
+      me = g && g.data && g.data.session && g.data.session.user ? g.data.session.user.id : null;
+    }
   } catch (e) {
     me = null;
   }

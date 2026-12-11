@@ -3466,10 +3466,11 @@ async function pricesView() {
   view.innerHTML = '';
   view.appendChild(el('p', 'muted', 'بيحمّل…'));
 
-  const [ads, offers, packs] = await Promise.all([
+  const [ads, offers, packs, fees] = await Promise.all([
     safeQ('ad_day_prices', (r) => r.order('days')),
     safeQ('offer_day_prices', (r) => r.order('days')),
     safeQ('gym_packages', (r) => r.order('sort')),
+    safeQ('publish_fees', (r) => r.order('kind').order('days')),
   ]);
 
   view.innerHTML = '';
@@ -3512,6 +3513,53 @@ async function pricesView() {
     );
   });
   view.appendChild(c2);
+
+  const feeRow = (kind, days, amount, label) => {
+    const r = el('div', 'line');
+    r.appendChild(el('div', 'line-l', label));
+    const box = el('div', 'line-v');
+    const inp = document.createElement('input');
+    inp.type = 'number';
+    inp.className = 'num';
+    inp.value = amount;
+    box.appendChild(inp);
+    box.appendChild(el('span', 'card-s', 'ج.م'));
+    r.appendChild(box);
+    inp.onchange = async () => {
+      const v = Number(inp.value);
+      if (!(v >= 0)) {
+        say('السعر لازم صفر أو أكتر', true);
+        return;
+      }
+      const { error } = await sb
+        .from('publish_fees')
+        .update({ amount: v, updated_at: new Date().toISOString() })
+        .eq('kind', kind)
+        .eq('days', days);
+      if (error) {
+        say('مش اتحفظ: ' + error.message, true);
+        return;
+      }
+      const back = await safeQ('publish_fees', (q) => q.eq('kind', kind).eq('days', days));
+      say(label + ': ' + numAr(back[0] ? back[0].amount : 0) + ' ج.م — اتأكدنا من الخادم');
+    };
+    return r;
+  };
+
+  const feeCard = (kind, title, hint) => {
+    const c = card2(title, hint);
+    [1, 2, 3].forEach((d) => {
+      const row = fees.find((f) => f.kind === kind && Number(f.days) === d);
+      c.appendChild(feeRow(kind, d, row ? Number(row.amount) : 0, (kind === 'ad' ? 'إعلان ' : 'عرض ') + dayLabel(d)));
+    });
+    return c;
+  };
+  view.appendChild(
+    feeCard('ad', 'إجمالي نشر الإعلان (ج.م)', 'ده السعر الكامل للمدة، مش سعر يوم. التطبيق بيقراه من الخادم عشان يعرض الإجمالي الصح.')
+  );
+  view.appendChild(
+    feeCard('offer', 'إجمالي نشر العرض (ج.م)', 'نفس القاعدة: إجمالي المدة، والعرض بيتخصم من محفظة صاحب الجيم بالسعر ده.')
+  );
 
   const c3 = card2('باقات صاحب الجيم (ج.م)', 'الباقات اللي بتظهر لصاحب الجيم وهو بيشحن محفظته.');
   packs.forEach((row) => {

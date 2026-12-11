@@ -3756,6 +3756,13 @@ async function assistantsView() {
     safeQ('admin_permissions'),
     safeQ('profiles', (r) => r.order('created_at').limit(500)),
   ]);
+  let me = null;
+  try {
+    const s = await sb.auth.getUser();
+    me = s && s.data && s.data.user ? s.data.user.id : null;
+  } catch (e) {
+    me = null;
+  }
 
   view.innerHTML = '';
   const saved = el('div', 'saved');
@@ -3806,6 +3813,7 @@ async function assistantsView() {
   const c2 = card2('إضافة مساعد', 'اختار حساب موجود، وعلّم الأقسام اللي يفتحها.');
   const pick = document.createElement('select');
   profiles.forEach((p) => {
+    if (me && p.id === me) return;
     if (assistants.some((a) => a.user_id === p.id)) return;
     const o = document.createElement('option');
     o.value = p.id;
@@ -3872,31 +3880,6 @@ async function assistantsView() {
   c2.appendChild(add);
   view.appendChild(c2);
 
-  const c3 = card2('تصفح كـ', 'معاينة الشاشة بصلاحيات مساعد: الأقسام اللي مالوش صلاحية عليها بتختفي.');
-  const who = document.createElement('select');
-  const none = document.createElement('option');
-  none.value = '';
-  none.textContent = 'الأدمن الرئيسي (كل الأقسام)';
-  who.appendChild(none);
-  assistants.forEach((a) => {
-    const o = document.createElement('option');
-    o.value = a.user_id;
-    o.textContent = a.name || a.email || 'مساعد';
-    who.appendChild(o);
-  });
-  c3.appendChild(who);
-  who.onchange = () => {
-    if (!who.value) {
-      VIEW_AS = null;
-      say('رجعت لعرض الأدمن الرئيسي');
-    } else {
-      const a = assistants.find((x) => x.user_id === who.value);
-      VIEW_AS = { name: a.name || a.email || 'مساعد', sections: allowedFor(who.value) };
-      say('بتشوف اللوحة بصلاحيات ' + VIEW_AS.name);
-    }
-    applyViewAs();
-  };
-  view.appendChild(c3);
 }
 
 

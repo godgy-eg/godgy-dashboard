@@ -2,6 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
+<meta http-equiv="Cache-Control" content="no-store" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="color-scheme" content="light dark" />
 <meta name="theme-color" content="#F7F6F3" />
@@ -744,9 +745,15 @@ $('#forgot').onclick = async () => {
     $('#loginErr').textContent = 'اكتب بريدك الأول، وبعدين اضغط نسيت كلمة السر.';
     return;
   }
+  const fbtn = $('#forgot');
+  const flabel = fbtn.textContent;
+  fbtn.disabled = true;
+  fbtn.textContent = 'بيبعت...';
   const { error } = await sb.auth.resetPasswordForEmail(email, {
     redirectTo: location.origin + location.pathname,
   });
+  fbtn.disabled = false;
+  fbtn.textContent = flabel;
   $('#loginErr').textContent = error
     ? 'مش قادرين نبعت الرسالة: ' + error.message
     : 'بعتنا رسالة فيها لينك تغيير كلمة السر على ' + email + ' — افتحها واضغط اللينك، وهترجع هنا تكتب كلمة السر الجديدة.';
@@ -778,42 +785,49 @@ $('#signin').onclick = async () => {
     return;
   }
   const btn = $('#signin');
+  const label = btn.textContent;
   btn.disabled = true;
+  btn.textContent = 'بيدخل...';
   try {
     const { error } = await sb.auth.signInWithPassword({ email, password });
-    if (!error) {
-      await boot();
+    if (error) {
+      $('#loginErr').textContent = 'البريد أو كلمة السر غلط.';
       return;
     }
-    // الحساب مش موجود؟ نعمله في نفس الزرار
-    const { data, error: signErr } = await sb.auth.signUp({ email, password });
-    if (signErr) {
-      $('#loginErr').textContent = 'الدخول مش ناجح — راجع البريد وكلمة السر.';
-      return;
-    }
-    if (data && data.session) {
-      await boot();
-      return;
-    }
-    $('#loginErr').textContent =
-      'عملنا حساب جديد وبعتنا رسالة تأكيد على ' + email + ' — افتحها واضغط التأكيد، وبعدين اضغط دخول تاني. بص في السبام كمان.';
+    await boot();
   } catch (e) {
     $('#loginErr').textContent = 'مش قادرين نوصل للسيرفر — جرب تاني.';
   } finally {
     btn.disabled = false;
+    btn.textContent = label;
   }
 };
 
 $('#googleAdmin').onclick = async () => {
   $('#loginErr').textContent = '';
+  const btn = $('#googleAdmin');
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'بفتح جوجل...';
   sessionStorage.setItem('godgy_first_admin', '1');
-  const { error } = await sb.auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo: location.href.split('?')[0] },
-  });
-  if (error) {
+  try {
+    const { data, error } = await sb.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: location.origin + location.pathname, skipBrowserRedirect: true },
+    });
+    if (error || !data || !data.url) {
+      sessionStorage.removeItem('godgy_first_admin');
+      $('#loginErr').textContent = 'جوجل مش متاح دلوقتي: ' + (error ? error.message : 'مفيش رابط');
+      btn.disabled = false;
+      btn.textContent = label;
+      return;
+    }
+    window.location.assign(data.url);
+  } catch (e) {
     sessionStorage.removeItem('godgy_first_admin');
-    $('#loginErr').textContent = 'جوجل مش متاح دلوقتي: ' + error.message;
+    $('#loginErr').textContent = 'جوجل مش متاح دلوقتي: ' + e.message;
+    btn.disabled = false;
+    btn.textContent = label;
   }
 };
 
@@ -826,7 +840,9 @@ $('#firstAdmin').onclick = async () => {
     return;
   }
   const btn = $('#firstAdmin');
+  const label = btn.textContent;
   btn.disabled = true;
+  btn.textContent = 'بيعمل الحساب...';
   try {
     const { error: upErr } = await sb.auth.signUp({ email, password });
     if (upErr) {
@@ -848,6 +864,7 @@ $('#firstAdmin').onclick = async () => {
     $('#loginErr').textContent = e.message || String(e);
   } finally {
     btn.disabled = false;
+    btn.textContent = label;
   }
 };
 

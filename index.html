@@ -8,6 +8,32 @@
 <meta name="theme-color" content="#F7F6F3" />
 <title>GODGY — لوحة الإدارة</title>
 <style>
+/* Cairo - self-hosted, same origin, weights 500-900 (variable) */
+@font-face {
+  font-family: 'Cairo';
+  font-style: normal;
+  font-weight: 500 900;
+  font-display: swap;
+  src: url("fonts/cairo-arabic.woff2") format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+@font-face {
+  font-family: 'Cairo';
+  font-style: normal;
+  font-weight: 500 900;
+  font-display: swap;
+  src: url("fonts/cairo-latin.woff2") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Cairo';
+  font-style: normal;
+  font-weight: 500 900;
+  font-display: swap;
+  src: url("fonts/cairo-latin-ext.woff2") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 :root{
   --bg:#f7f6f3; --surface:#ffffff; --surface-2:#f2f2f0; --surface-3:#e7e5e4;
   --surface2:#f2f2f0; --surface3:#e7e5e4;
@@ -246,9 +272,6 @@ window.GODGY_SUPABASE = {
     <label>كلمة السر</label>
     <input id="password" type="password" autocomplete="current-password" />
     <button id="signin" class="primary">دخول</button>
-    <button id="googleAdmin" class="primary" style="margin-top:8px">الدخول بجوجل (أول مرة = حساب الأدمن)</button>
-    <button id="firstAdmin" class="primary" style="margin-top:8px;background:#1F2328">إنشاء حساب الأدمن بالبريد (أول مرة فقط)</button>
-    <p class="muted" style="font-size:13px">لو مفيش أدمن في النظام، الزرار ده بيعمل حساب الأدمن. بعد كده بيقفل وبيدخل بالأدمن بس.</p>
     <button id="forgot" style="margin-top:10px;background:none;color:#EA580C;border:1px solid #E7E4DE">نسيت كلمة السر؟</button>
     <p id="loginErr" class="err"></p>
   </div>
@@ -633,70 +656,7 @@ $('#signin').onclick = async () => {
   }
 };
 
-$('#googleAdmin').onclick = async () => {
-  $('#loginErr').textContent = '';
-  const btn = $('#googleAdmin');
-  const label = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = 'بفتح جوجل...';
-  sessionStorage.setItem('godgy_first_admin', '1');
-  try {
-    const { data, error } = await sb.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: location.origin + location.pathname, skipBrowserRedirect: true },
-    });
-    if (error || !data || !data.url) {
-      sessionStorage.removeItem('godgy_first_admin');
-      $('#loginErr').textContent = 'جوجل مش متاح دلوقتي: ' + (error ? error.message : 'مفيش رابط');
-      btn.disabled = false;
-      btn.textContent = label;
-      return;
-    }
-    window.location.assign(data.url);
-  } catch (e) {
-    sessionStorage.removeItem('godgy_first_admin');
-    $('#loginErr').textContent = 'جوجل مش متاح دلوقتي: ' + e.message;
-    btn.disabled = false;
-    btn.textContent = label;
-  }
-};
 
-$('#firstAdmin').onclick = async () => {
-  $('#loginErr').textContent = '';
-  const email = $('#email').value.trim();
-  const password = $('#password').value;
-  if (!email || password.length < 6) {
-    $('#loginErr').textContent = 'اكتب البريد وكلمة سر 6 حروف على الأقل.';
-    return;
-  }
-  const btn = $('#firstAdmin');
-  const label = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = 'بيعمل الحساب...';
-  try {
-    const { error: upErr } = await sb.auth.signUp({ email, password });
-    if (upErr) {
-      $('#loginErr').textContent = 'مش قادرين نعمل الحساب: ' + upErr.message;
-      return;
-    }
-    const { data: claim, error: claimErr } = await sb.rpc('claim_first_admin');
-    if (claimErr) {
-      $('#loginErr').textContent = 'الحساب اتعمل بس الترقية لأدمن فشلت: ' + claimErr.message;
-      return;
-    }
-    if (!claim || claim.ok !== true) {
-      $('#loginErr').textContent = 'في أدمن بالفعل في النظام — سجّل دخول بحساب الأدمن.';
-      await sb.auth.signOut();
-      return;
-    }
-    await boot();
-  } catch (e) {
-    $('#loginErr').textContent = e.message || String(e);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = label;
-  }
-};
 
 $('#signout').onclick = async () => {
   await sb.auth.signOut();

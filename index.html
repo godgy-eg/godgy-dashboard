@@ -1105,6 +1105,9 @@ async function paymentsView() {
   );
   const list = el('div', 'list');
   rows.forEach((p) => {
+    // مسار الإيصال الحقيقي جوه payload.receipt_path. لو مالوش وجود (أو فاضي)
+    // يبقى الطلب ده مفيش معاه إيصال خالص — مش محتاجين أي فلاج.
+    const rp = String((p.payload && p.payload.receipt_path) || p.receipt_path || '').trim();
     const acts = [];
     if (p.status === 'pending') {
       acts.push(
@@ -1125,8 +1128,7 @@ async function paymentsView() {
     }
     const card = item(
       `${p.purpose || kindAr(p.kind)} — ${money(p.amount)}`,
-      `${p.method || ''} • ${stamp(p.created_at)}` +
-        (p.receipt_path ? '\nالإيصال مرفوع' : '\nمفيش إيصال'),
+      `${p.method || ''} • ${stamp(p.created_at)}`,
       {
         text: statusAr(p.status),
         cls: statusCls(p.status),
@@ -1134,25 +1136,84 @@ async function paymentsView() {
       acts
     );
     list.appendChild(card);
-    if (p.receipt_path) {
+
+    // بلوك الإيصال بييجي قبل زراير الموافقة/الرفض، عشان ميتوافقش على طلب
+    // من غير ما يكون شاف الإيصال (أو شاف إنه مفيش إيصال) الأول.
+    const bar = card.querySelector('.row');
+    const receiptBox = document.createElement('div');
+    receiptBox.style.cssText = 'margin-top:10px';
+    if (!rp) {
+      const warn = document.createElement('div');
+      warn.textContent = 'مفيش إيصال مع الطلب ده — راجعه قبل ما توافق';
+      warn.style.cssText =
+        'padding:10px 12px;border-radius:10px;background:#FEF3C7;color:#92400E;' +
+        'border:1px solid #FDE68A;font-weight:700;font-size:14px';
+      receiptBox.appendChild(warn);
+    } else {
+      const loading = el('p', 'muted', 'بيحمّل صورة الإيصال...');
+      receiptBox.appendChild(loading);
       (async () => {
         try {
-          const { data } = await sb.storage.from('receipts').createSignedUrl(p.receipt_path, 600);
-          if (!data || !data.signedUrl) return;
+          const { data, error } = await sb.storage.from('receipts').createSignedUrl(rp, 600);
+          if (error || !data || !data.signedUrl) throw error || new Error('مفيش رابط للصورة');
+          loading.remove();
           const link = document.createElement('a');
           link.href = data.signedUrl;
           link.target = '_blank';
+          link.rel = 'noopener';
+          link.style.cssText = 'display:block;text-decoration:none';
           const img = document.createElement('img');
           img.src = data.signedUrl;
-          img.alt = 'الإيصال';
+          img.alt = 'إيصال الدفع';
           img.style.cssText =
-            'width:100%;max-height:240px;object-fit:contain;border-radius:12px;margin-top:10px;border:1px solid var(--border);background:var(--surface2)';
+            'width:100%;max-height:260px;object-fit:contain;border-radius:12px;' +
+            'border:1px solid var(--border);background:var(--surface2)';
           link.appendChild(img);
-          card.appendChild(link);
+          const open = el('div', null, 'اضغط الصورة تفتحها بالحجم الكامل ↗');
+          open.style.cssText = 'color:#EA580C;font-weight:700;font-size:13px;margin-top:6px';
+          receiptBox.appendChild(link);
+          receiptBox.appendChild(open);
         } catch (e) {
-          /* مفيش صورة معروضة: السطر فوق بيقول إن الإيصال مرفوع */
+          loading.remove();
+          const bad = document.createElement('div');
+          bad.textContent = 'الإيصال مرفوع بس الصورة مش راضية تفتح: ' + (e.message || '');
+          bad.style.cssText =
+            'padding:10px 12px;border-radius:10px;background:#FEE2E2;color:#991B1B;' +
+            'border:1px solid #FECACA;font-weight:700;font-size:14px';
+          receiptBox.appendChild(bad);
         }
       })();
+    }
+    if (bar && bar.parentNode === card) card.insertBefore(receiptBox, bar);
+    else card.appendChild(receiptBox);
+
+    // للأدمن: مسح الإيصال اللي مالوش صاحب (طلب اتشال أو الإيصال فضل لوحده).
+    // مش بنمسح الطلب هنا — ده شغل التطبيق وبترتيبه هو.
+    if (rp) {
+      const rm = document.createElement('button');
+      rm.textContent = 'احذف الإيصال';
+      rm.style.cssText =
+        'margin-top:8px;background:none;color:#B91C1C;border:1px solid #FECACA;font-size:13px';
+      rm.onclick = async () => {
+        const ok = await uiConfirm('تحذف صورة الإيصال دي نهائيًا من السيرفر؟ الطلب نفسه هيفضل زي ما هو.');
+        if (!ok) return;
+        rm.disabled = true;
+        try {
+          const { error } = await sb.storage.from('receipts').remove([rp]);
+          if (error) throw error;
+          const nextPayload = Object.assign({}, p.payload || {});
+          delete nextPayload.receipt_path;
+          const { error: e2 } = await sb.from('payment_requests').update({ payload: nextPayload }).eq('id', p.id);
+          if (e2) throw e2;
+          toast('الإيصال اتشال');
+          go('payments');
+        } catch (e) {
+          toast(e.message || String(e), true);
+        } finally {
+          rm.disabled = false;
+        }
+      };
+      receiptBox.appendChild(rm);
     }
   });
   if (!rows.length) list.appendChild(el('p', 'muted', 'مفيش طلبات دفع.'));
@@ -1579,6 +1640,80 @@ async function usersView() {
   };
   search.oninput = () => draw(search.value);
   draw('');
+
+  await ratingsBlock();
+}
+
+/* ---------- تقييمات الجيمات (جوه صفحة المستخدمين) ---------- */
+async function ratingsBlock() {
+  let rows = [];
+  try {
+    rows = await q('gym_ratings', (r) => r.order('created_at', { ascending: false }).limit(100));
+  } catch (e) {
+    return; // لو القراءة مرفوضة (مش أدمن رئيسي) مفيش بلوك أصلاً
+  }
+  let gymNames = {};
+  try {
+    const gs = await safeQ('gyms', (r) => r.select('id,name').limit(500));
+    gs.forEach((g) => (gymNames[g.id] = g.name));
+  } catch (e) {}
+
+  const box = el('div', 'card');
+  box.appendChild(el('h2', null, 'تقييمات الجيمات'));
+  box.appendChild(
+    el('p', 'muted', 'التقييم بيتحسب من الصفوف نفسها. اللي بتعمله هنا هو إنك تخفي تقييم مسيء بسبب مكتوب، مش تمسحه — الصف بيفضل في قاعدة البيانات.')
+  );
+  if (!rows.length) {
+    box.appendChild(el('p', 'muted', 'مفيش تقييمات لسه.'));
+    view.appendChild(box);
+    return;
+  }
+  const list = el('div', 'list');
+  rows.forEach((r) => {
+    const acts = [];
+    let reasonInput = null;
+    if (!r.hidden) {
+      reasonInput = document.createElement('input');
+      reasonInput.placeholder = 'سبب الإخفاء (بيتسجل مع التقييم)';
+      reasonInput.style.cssText = 'max-width:220px;margin:0 6px 0 0';
+      acts.push(reasonInput);
+    }
+    acts.push(
+      btn(r.hidden ? 'رجّعه' : 'اخفيه', r.hidden ? 'ok' : 'no', async () => {
+        if (!r.hidden) {
+          const reason = (reasonInput.value || '').trim();
+          if (!reason) {
+            toast('اكتب سبب الإخفاء الأول', true);
+            return;
+          }
+          const { error } = await sb
+            .from('gym_ratings')
+            .update({ hidden: true, hidden_reason: reason, hidden_at: new Date().toISOString() })
+            .eq('id', r.id);
+          if (error) throw error;
+        } else {
+          const { error } = await sb
+            .from('gym_ratings')
+            .update({ hidden: false, hidden_reason: null, hidden_at: null })
+            .eq('id', r.id);
+          if (error) throw error;
+        }
+        go('users');
+      })
+    );
+    list.appendChild(
+      item(
+        (gymNames[r.gym_id] || 'جيم') + ' — ' + '★'.repeat(Math.max(0, Math.min(5, r.stars || 0))),
+        (r.comment ? r.comment + '\n' : '') +
+          (r.hidden ? 'مخفي — السبب: ' + (r.hidden_reason || '') : 'ظاهر') +
+          ' • ' + stamp(r.created_at),
+        { text: r.hidden ? 'مخفي' : 'ظاهر', cls: r.hidden ? 'no' : 'ok' },
+        acts
+      )
+    );
+  });
+  box.appendChild(list);
+  view.appendChild(box);
 }
 
 /* ---------- تقارير ---------- */
@@ -4607,4 +4742,4 @@ async function initViewAs() {
 
 </script>
 </body>
-    </html>
+               </html>
